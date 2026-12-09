@@ -7,7 +7,7 @@
         <key>BundleIsRelocatable</key><false/>
         <key>BundleIsVersionChecked</key><true/>
         <key>BundleOverwriteAction</key><string>upgrade</string>
-        <key>RootRelativeBundlePath</key><string>창 배치.app</string>
+        <key>RootRelativeBundlePath</key><string>Window Defaults.app</string>
     </dict>
 </array>
 </plist>

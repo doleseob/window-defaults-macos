@@ -13,6 +13,30 @@ enum PlacementTests {
         let pixelLayout = WindowLayout(sizeMode: .pixels, pixelWidth: 1601, pixelHeight: 900, anchor: .bottomRight)
         precondition(pixelLayout.frame(on: retina) == CGRect(x: 639.5, y: 394, width: 800.5, height: 450))
         precondition(pixelLayout.frame(on: external) == CGRect(x: -1601, y: 60, width: 1601, height: 900))
+        var pointLayout = WindowLayout(sizeMode: .points)
+        pointLayout.pointWidth = 860
+        pointLayout.pointHeight = 480
+        precondition(pointLayout.frame(on: retina).size == CGSize(width: 860, height: 480))
+        precondition(pointLayout.frame(on: external).size == CGSize(width: 860, height: 480))
+        pointLayout.pointWidth = 0
+        precondition(pointLayout.pointWidth == 1)
+
+        var percentLayout = WindowLayout(anchor: .topLeft)
+        percentLayout.widthPercent = 60
+        percentLayout.heightPercent = 50
+        precondition(percentLayout.frame(on: retina) == CGRect(x: 0, y: 24, width: 864, height: 450))
+        precondition(percentLayout.frame(on: external) == CGRect(x: -1920, y: -96, width: 1152, height: 540))
+        percentLayout.widthPercent = 200
+        percentLayout.heightPercent = -30
+        precondition(percentLayout.widthPercent == 100 && percentLayout.heightPercent == 1)
+        let encoded = try JSONEncoder().encode(percentLayout)
+        let decoded = try JSONDecoder().decode(WindowLayout.self, from: encoded)
+        precondition(decoded.widthPercent == 100 && decoded.heightPercent == 1)
+
+        let measured = WindowMeasurement(size: CGSize(width: 800.5, height: 450), scale: 2)
+        precondition(measured.description(in: .english) == "Measured: 800.5 × 450 pt (1,601 × 900 px) · 2× display")
+        precondition(!AccessibleWindow.matches(CGRect(x: 0, y: 0, width: 800.5, height: 450),
+                                               CGRect(x: 0, y: 0, width: 800, height: 450)))
 
         let expectedOrigins = [
             CGPoint(x: 0, y: 24), CGPoint(x: 320, y: 24), CGPoint(x: 640, y: 24),
@@ -37,11 +61,13 @@ enum PlacementTests {
 
         let legacyData = Data("""
         [{"id":"example.browser","name":"Browser","placement":{"displayID":"external","x":220,"y":171,"width":1450,"height":800}},
-         {"id":"example.editor","name":"Editor"}]
+         {"id":"example.editor","name":"Editor"},
+         {"id":"example.terminal","name":"Terminal","layout":{"sizeMode":"pixels","pixelWidth":1400,"pixelHeight":850,"anchor":"center"}}]
         """.utf8)
         let migrated = try JSONDecoder().decode([WindowRule].self, from: legacyData)
         precondition(migrated[0].layout == nil && migrated[0].placement?.frame(on: external) == example)
         precondition(migrated[1].layout == nil && migrated[1].placement == nil)
-        print("Pixel sizing, nine anchors, monitor fallback and previous settings passed.")
+        precondition(migrated[2].layout?.pixelWidth == 1400 && migrated[2].layout?.widthPercent == 75.3)
+        print("Percentage, point and pixel sizing, actual measurements, anchors, and legacy settings passed.")
     }
 }

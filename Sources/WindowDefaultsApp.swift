@@ -1,5 +1,6 @@
 import SwiftUI
 import ServiceManagement
+import Combine
 
 @main
 final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -7,6 +8,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let shortcut = PlacementShortcut()
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
+    private var languageChanges: AnyCancellable?
 
     static func main() {
         let app = NSApplication.shared
@@ -17,13 +19,21 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "창 배치")
+        item.button?.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "Window Defaults")
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
         shortcut.start { [weak self] in self?.model.applyToFocusedWindow() }
+        languageChanges = model.$language.sink { [weak self] language in
+            self?.settingsWindow?.title = language.text("Window Defaults Settings")
+        }
+        if model.showSettingsAtLaunch {
+            DispatchQueue.main.async { [weak self] in self?.showSettings() }
+        }
     }
+
+    private func tr(_ key: String) -> String { model.language.text(key) }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings()
@@ -32,14 +42,14 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        addMenuItem("창 배치 설정…", action: #selector(showSettings), to: menu)
-        let automatic = addMenuItem("새 창에 자동 적용", action: #selector(toggleAutomatic), to: menu)
+        addMenuItem(tr("Settings…"), action: #selector(showSettings), to: menu)
+        let automatic = addMenuItem(tr("Apply to New Windows"), action: #selector(toggleAutomatic), to: menu)
         automatic.state = model.enabled ? .on : .off
         if !model.hasPermission {
-            addMenuItem("손쉬운 사용 권한 열기", action: #selector(requestPermission), to: menu)
+            addMenuItem(tr("Open Accessibility Settings"), action: #selector(requestPermission), to: menu)
         }
         menu.addItem(.separator())
-        addMenuItem("창 배치 종료", action: #selector(quit), key: "q", to: menu)
+        addMenuItem(tr("Quit Window Defaults"), action: #selector(quit), key: "q", to: menu)
     }
 
     @discardableResult
@@ -58,7 +68,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 550),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
-            window.title = "창 배치 설정"
+            window.title = model.language.text("Window Defaults Settings")
             window.isReleasedWhenClosed = false
             window.contentViewController = NSHostingController(rootView: RuleSettings(model: model, shortcut: shortcut))
             window.setContentSize(NSSize(width: 740, height: 550))
@@ -83,31 +93,48 @@ private struct RuleSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Toggle("로그인 시 실행", isOn: Binding(
+                Toggle(tr("Launch at Login"), isOn: Binding(
                     get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
                     set: { model.setLaunchAtLogin($0) }
                 ))
+                Toggle(tr("Show Settings at Launch"), isOn: Binding(
+                    get: { model.showSettingsAtLaunch },
+                    set: { model.setShowSettingsAtLaunch($0) }
+                ))
                 Spacer()
-                Text("활성 창 배치 적용")
+                Picker(tr("Language"), selection: Binding(
+                    get: { model.language }, set: { model.setLanguage($0) }
+                )) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(language.name).tag(language)
+                    }
+                }
+                .fixedSize()
+            }
+            HStack {
+                Label(tr("Apply Layout to Active Window"), systemImage: "keyboard")
                 Text(PlacementShortcut.label).font(.system(.body, design: .monospaced))
             }
             if model.loginStatus == .requiresApproval {
                 HStack {
-                    Text("시스템 설정에서 창 배치의 로그인 항목을 허용해 주세요.")
+                    Text(tr("Allow Window Defaults in Login Items in System Settings."))
                     Spacer()
-                    Button("로그인 항목 열기") { SMAppService.openSystemSettingsLoginItems() }
+                    Button(tr("Open Login Items")) { SMAppService.openSystemSettingsLoginItems() }
                 }
             }
-            if let loginMessage = model.loginMessage { Text(loginMessage).foregroundStyle(.secondary) }
+            if let loginMessage = model.loginMessage {
+                Text(model.language.format("Could not change the login setting. %@", loginMessage))
+                    .foregroundStyle(.secondary)
+            }
             if !shortcut.available {
-                Text("전역 단축키를 등록할 수 없습니다. 다른 앱에서 같은 조합을 사용하는지 확인해 주세요.")
+                Text(tr("The global shortcut could not be registered. Check for a conflicting shortcut."))
                     .foregroundStyle(.secondary)
             }
             if !model.hasPermission {
                 HStack(spacing: 12) {
-                    Label("창을 이동하고 크기를 바꾸려면 손쉬운 사용 권한이 필요합니다.", systemImage: "accessibility")
+                    Label(tr("Allow Accessibility access to move and resize windows."), systemImage: "accessibility")
                     Spacer()
-                    Button("권한 설정 열기") { model.requestPermission() }
+                    Button(tr("Open Accessibility Settings")) { model.requestPermission() }
                 }
                 .padding(12)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -116,8 +143,8 @@ private struct RuleSettings: View {
             HSplitView {
                 VStack(alignment: .leading, spacing: 8) {
                     List(selection: $model.selection) {
-                        Label("기본 설정", systemImage: "slider.horizontal.3").tag("")
-                        Section("지정한 앱") {
+                        Label(tr("Defaults"), systemImage: "slider.horizontal.3").tag("")
+                        Section(tr("Configured Apps")) {
                             ForEach(model.rules) { rule in
                                 Label(rule.name, systemImage: "app").tag(rule.id)
                             }
@@ -125,7 +152,7 @@ private struct RuleSettings: View {
                     }
                     HStack {
                         Menu {
-                            Button("응용 프로그램에서 선택…") {
+                            Button(tr("Choose from Applications…")) {
                                 if let id = model.addApp() { model.selection = id }
                             }
                             let running = model.runningApps
@@ -141,16 +168,16 @@ private struct RuleSettings: View {
                                 }
                             }
                         } label: {
-                            Label("앱 추가", systemImage: "plus")
+                            Label(tr("Add App"), systemImage: "plus")
                         }
                         if let selection = model.selection, !selection.isEmpty {
                             Button {
                                 model.remove(selection)
                                 model.selection = ""
                             } label: {
-                                Image(systemName: "minus").accessibilityLabel("선택한 앱 삭제")
+                                Image(systemName: "minus").accessibilityLabel(tr("Remove Selected App"))
                             }
-                            .help("선택한 앱 삭제")
+                            .help(tr("Remove Selected App"))
                         }
                     }
                     .padding(.leading, 8)
@@ -172,25 +199,28 @@ private struct RuleSettings: View {
             }
         }
         .padding(16)
+        .environment(\.locale, model.language.locale)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()
         }
     }
 
+    private func tr(_ key: String) -> String { model.language.text(key) }
+
     private var defaultDetails: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("기본 설정").font(.title2.weight(.semibold))
-            Text("새로 추가한 앱과 ‘기본 설정 사용’을 선택한 앱에 적용합니다.")
+            Text(tr("Defaults")).font(.title2.weight(.semibold))
+            Text(tr("Used by new rules and apps set to Use Defaults."))
                 .foregroundStyle(.secondary)
             layoutEditor(Binding(get: { model.defaultLayout }, set: { model.setDefaultLayout($0) }))
-            Button("초기값으로 복원") { model.setDefaultLayout(WindowLayout()) }
+            Button(tr("Restore Defaults")) { model.setDefaultLayout(WindowLayout()) }
         }
     }
 
     private func ruleDetails(_ rule: WindowRule) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(rule.name).font(.title2.weight(.semibold))
-            Picker("창 배치", selection: Binding(
+            Picker(tr("Layout"), selection: Binding(
                 get: { rule.placement != nil ? RuleMode.captured : rule.layout != nil ? .custom : .inherited },
                 set: { mode in
                     switch mode {
@@ -200,9 +230,9 @@ private struct RuleSettings: View {
                     }
                 }
             )) {
-                Text("기본 설정 사용").tag(RuleMode.inherited)
-                Text("이 앱에 직접 지정").tag(RuleMode.custom)
-                if rule.placement != nil { Text("저장한 창 사용").tag(RuleMode.captured) }
+                Text(tr("Use Defaults")).tag(RuleMode.inherited)
+                Text(tr("Custom Layout")).tag(RuleMode.custom)
+                if rule.placement != nil { Text(tr("Captured Layout")).tag(RuleMode.captured) }
             }
 
             if rule.layout != nil {
@@ -211,51 +241,82 @@ private struct RuleSettings: View {
                     set: { model.setLayout($0, for: rule.id) }
                 ))
             } else if let placement = rule.placement {
-                Text("저장한 크기 \(Int(placement.width)) × \(Int(placement.height)) pt · 위치 \(Int(placement.x)), \(Int(placement.y)) pt")
+                Text(model.language.format("Captured size: %@ × %@ pt · Offset: %@, %@ pt",
+                                           decimal(placement.width), decimal(placement.height),
+                                           decimal(placement.x), decimal(placement.y)))
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button("현재 창 배치 저장") { model.capture(rule.id) }
-                Button("지금 적용") {
+                Button(tr("Capture Current Window")) { model.capture(rule.id) }
+                Button(tr("Apply Now")) {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     model.applyNow(rule.id)
                 }
             }
             .disabled(!model.hasPermission)
-            if let message = model.messages[rule.id] { Text(message).foregroundStyle(.secondary) }
+            if let message = model.messages[rule.id] { Text(tr(message)).foregroundStyle(.secondary) }
+            if let measurement = model.measurements[rule.id] {
+                Text(measurement.description(in: model.language))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
         }
     }
 
     private func layoutEditor(_ layout: Binding<WindowLayout>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("창 크기", selection: layout.sizeMode) {
-                Text("화면 비율").tag(WindowLayout.SizeMode.proportional)
-                Text("픽셀 직접 지정").tag(WindowLayout.SizeMode.pixels)
+            Picker(tr("Window Size"), selection: layout.sizeMode) {
+                Text(tr("Screen Percentage")).tag(WindowLayout.SizeMode.proportional)
+                Text(tr("Pixels (px)")).tag(WindowLayout.SizeMode.pixels)
+                Text(tr("Points (pt)")).tag(WindowLayout.SizeMode.points)
             }
-            if layout.wrappedValue.sizeMode == .pixels {
-                HStack {
-                    TextField("가로", value: positivePixels(layout.pixelWidth), format: .number.grouping(.never))
-                    Text("×")
-                    TextField("세로", value: positivePixels(layout.pixelHeight), format: .number.grouping(.never))
-                    Text("px")
-                }
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 280)
-                Text("창이 열리는 화면의 배율을 사용합니다. 입력 후 Return으로 저장합니다.")
+            switch layout.wrappedValue.sizeMode {
+            case .proportional:
+                dimensions("%", width: layout.widthPercent, height: layout.heightPercent,
+                           format: .number.precision(.fractionLength(0...1)).locale(model.language.locale))
+                Text(tr("Enter the width and height as percentages of the full display, from 1 to 100."))
                     .foregroundStyle(.secondary)
-            } else {
-                Text("화면의 가로 약 75%, 세로 약 82%를 사용합니다.")
+            case .pixels:
+                dimensions("px", width: positive(layout.pixelWidth), height: positive(layout.pixelHeight),
+                           format: .number.grouping(.never).locale(model.language.locale))
+                Text(tr("Pixels are scaled for the target display. At 2×, 1 pt = 2 px."))
+                    .foregroundStyle(.secondary)
+            case .points:
+                dimensions("pt", width: layout.pointWidth, height: layout.pointHeight,
+                           format: .number.grouping(.never).locale(model.language.locale))
+                Text(tr("Points are the units macOS uses for window size."))
                     .foregroundStyle(.secondary)
             }
-            Picker("화면 기준점", selection: layout.anchor) {
-                ForEach(WindowAnchor.allCases) { anchor in Text(anchor.title).tag(anchor) }
+            Picker(tr("Screen Anchor"), selection: layout.anchor) {
+                ForEach(WindowAnchor.allCases) { anchor in Text(tr(anchor.title)).tag(anchor) }
             }
-            Text("메뉴 막대와 Dock을 제외한 영역을 기준으로 배치합니다.")
+            Text(tr("Anchors use the available area beside the menu bar and Dock."))
                 .foregroundStyle(.secondary)
         }
     }
 
-    private func positivePixels(_ value: Binding<Int>) -> Binding<Int> {
+    private func dimensions<Value, Format>(_ unit: String, width: Binding<Value>, height: Binding<Value>,
+                                           format: Format) -> some View
+    where Format: ParseableFormatStyle, Format.FormatInput == Value, Format.FormatOutput == String {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            LabeledContent(tr("Width")) {
+                TextField(tr("Width"), value: width, format: format).labelsHidden()
+            }
+            LabeledContent(tr("Height")) {
+                TextField(tr("Height"), value: height, format: format).labelsHidden()
+            }
+            Text(unit).foregroundStyle(.secondary)
+        }
+        .textFieldStyle(.roundedBorder)
+        .frame(maxWidth: 340)
+        .help(tr("Press Return to save the value."))
+    }
+
+    private func decimal(_ value: CGFloat) -> String {
+        Double(value).formatted(.number.precision(.fractionLength(0...1)).locale(model.language.locale))
+    }
+
+    private func positive(_ value: Binding<Int>) -> Binding<Int> {
         Binding(get: { value.wrappedValue }, set: { value.wrappedValue = max(1, $0) })
     }
 

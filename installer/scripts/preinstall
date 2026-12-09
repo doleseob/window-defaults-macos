@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+
+applications="${3%/}/Applications"
+legacy="$applications/창 배치.app"
+destination="$applications/Window Defaults.app"
+if [[ -d "$legacy" && ! -L "$legacy" && ! -e "$destination" && ! -L "$destination" ]]; then
+    if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$legacy/Contents/Info.plist" 2>/dev/null)" == local.windowdefaults.app ]]; then
+        mv "$legacy" "$destination"
+    fi
+fi

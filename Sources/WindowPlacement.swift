@@ -8,15 +8,15 @@ enum WindowAnchor: String, CaseIterable, Codable, Identifiable {
 
     var title: String {
         switch self {
-        case .topLeft: "왼쪽 위"
-        case .top: "가운데 위"
-        case .topRight: "오른쪽 위"
-        case .left: "왼쪽 가운데"
-        case .center: "화면 가운데"
-        case .right: "오른쪽 가운데"
-        case .bottomLeft: "왼쪽 아래"
-        case .bottom: "가운데 아래"
-        case .bottomRight: "오른쪽 아래"
+        case .topLeft: "Top Left"
+        case .top: "Top Center"
+        case .topRight: "Top Right"
+        case .left: "Center Left"
+        case .center: "Center"
+        case .right: "Center Right"
+        case .bottomLeft: "Bottom Left"
+        case .bottom: "Bottom Center"
+        case .bottomRight: "Bottom Right"
         }
     }
 
@@ -37,19 +37,61 @@ enum WindowAnchor: String, CaseIterable, Codable, Identifiable {
 
 struct WindowLayout: Codable {
     enum SizeMode: String, CaseIterable, Codable {
-        case proportional, pixels
+        case proportional, pixels, points
     }
 
     var sizeMode: SizeMode = .proportional
     var pixelWidth = 1600
     var pixelHeight = 900
     var anchor: WindowAnchor = .center
+    private var widthPercentage: Double?
+    private var heightPercentage: Double?
+    private var widthInPoints: Int?
+    private var heightInPoints: Int?
+
+    init(sizeMode: SizeMode = .proportional, pixelWidth: Int = 1600, pixelHeight: Int = 900,
+         anchor: WindowAnchor = .center) {
+        self.sizeMode = sizeMode
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+        self.anchor = anchor
+    }
+
+    var widthPercent: Double {
+        get { widthPercentage ?? 75.3 }
+        set { widthPercentage = Self.validPercent(newValue, fallback: 75.3) }
+    }
+
+    var heightPercent: Double {
+        get { heightPercentage ?? 82.4 }
+        set { heightPercentage = Self.validPercent(newValue, fallback: 82.4) }
+    }
+
+    var pointWidth: Int {
+        get { widthInPoints ?? 800 }
+        set { widthInPoints = max(1, newValue) }
+    }
+
+    var pointHeight: Int {
+        get { heightInPoints ?? 450 }
+        set { heightInPoints = max(1, newValue) }
+    }
+
+    func requestedSize(on display: Display) -> CGSize {
+        switch sizeMode {
+        case .proportional:
+            CGSize(width: display.bounds.width * widthPercent / 100,
+                   height: display.bounds.height * heightPercent / 100)
+        case .pixels:
+            CGSize(width: CGFloat(max(1, pixelWidth)) / display.scale,
+                   height: CGFloat(max(1, pixelHeight)) / display.scale)
+        case .points:
+            CGSize(width: CGFloat(pointWidth), height: CGFloat(pointHeight))
+        }
+    }
 
     func frame(on display: Display) -> CGRect {
-        let size = sizeMode == .pixels
-            ? CGSize(width: CGFloat(max(1, pixelWidth)) / display.scale,
-                     height: CGFloat(max(1, pixelHeight)) / display.scale)
-            : CGSize(width: display.bounds.width * 0.753, height: display.bounds.height * 0.824)
+        let size = requestedSize(on: display)
         let alignment = anchor.alignment
         let width = min(size.width, display.visible.width)
         let height = min(size.height, display.visible.height)
@@ -58,6 +100,10 @@ struct WindowLayout: Codable {
             y: display.visible.minY + (display.visible.height - height) * alignment.y,
             width: width, height: height
         ))
+    }
+
+    private static func validPercent(_ value: Double, fallback: Double) -> Double {
+        value.isFinite ? min(100, max(1, (value * 10).rounded() / 10)) : fallback
     }
 }
 
@@ -183,12 +229,12 @@ enum AccessibleWindow {
         return CGRect(origin: origin, size: size)
     }
 
-    static func apply(_ frame: CGRect, to element: AXUIElement) -> Bool {
+    static func apply(_ frame: CGRect, to element: AXUIElement) -> CGRect? {
         var origin = frame.origin
         var size = frame.size
         guard let position = AXValueCreate(.cgPoint, &origin),
               let dimensions = AXValueCreate(.cgSize, &size),
-              let initial = self.frame(of: element) else { return false }
+              let initial = self.frame(of: element) else { return nil }
         if !matches(initial.origin, frame.origin) {
             AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
         }
@@ -198,12 +244,15 @@ enum AccessibleWindow {
         if let adjusted = self.frame(of: element), !matches(adjusted.origin, frame.origin) {
             AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
         }
-        guard let actual = self.frame(of: element) else { return false }
-        return matches(actual.origin, frame.origin) &&
-            abs(actual.width - frame.width) <= 2 && abs(actual.height - frame.height) <= 2
+        return self.frame(of: element)
+    }
+
+    static func matches(_ first: CGRect, _ second: CGRect) -> Bool {
+        matches(first.origin, second.origin) &&
+            abs(first.width - second.width) < 0.01 && abs(first.height - second.height) < 0.01
     }
 
     private static func matches(_ first: CGPoint, _ second: CGPoint) -> Bool {
-        abs(first.x - second.x) <= 2 && abs(first.y - second.y) <= 2
+        abs(first.x - second.x) < 0.01 && abs(first.y - second.y) < 0.01
     }
 }

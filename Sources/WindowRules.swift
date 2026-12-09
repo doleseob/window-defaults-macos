@@ -15,7 +15,10 @@ final class WindowRules: ObservableObject {
     @Published private(set) var hasPermission = AXIsProcessTrusted()
     @Published private(set) var enabled: Bool
     @Published private(set) var messages: [String: String] = [:]
+    @Published private(set) var measurements: [String: WindowMeasurement] = [:]
     @Published private(set) var defaultLayout: WindowLayout
+    @Published private(set) var language: AppLanguage
+    @Published private(set) var showSettingsAtLaunch: Bool
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var loginMessage: String?
     @Published var selection: String?
@@ -28,12 +31,12 @@ final class WindowRules: ObservableObject {
     }
 
     private let workspace = NSWorkspace.shared
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private var processes: [pid_t: ProcessWindows] = [:]
     private var timer: Timer?
 
-    init() {
-        let defaults = UserDefaults.standard
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         rules = defaults.data(forKey: "windowRules").flatMap {
             try? JSONDecoder().decode([WindowRule].self, from: $0)
         } ?? []
@@ -41,6 +44,9 @@ final class WindowRules: ObservableObject {
             try? JSONDecoder().decode(WindowLayout.self, from: $0)
         } ?? WindowLayout()
         enabled = defaults.object(forKey: "automaticPlacement") as? Bool ?? true
+        language = defaults.string(forKey: "appLanguage").flatMap(AppLanguage.init(rawValue:)) ?? .english
+        showSettingsAtLaunch = defaults.object(forKey: "showSettingsAtLaunch") == nil
+            || defaults.bool(forKey: "showSettingsAtLaunch")
         selection = ""
         watch(seedExistingWindows: true)
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -69,6 +75,16 @@ final class WindowRules: ObservableObject {
 
     func refreshLoginStatus() { loginStatus = SMAppService.mainApp.status }
 
+    func setLanguage(_ value: AppLanguage) {
+        language = value
+        defaults.set(value.rawValue, forKey: "appLanguage")
+    }
+
+    func setShowSettingsAtLaunch(_ value: Bool) {
+        showSettingsAtLaunch = value
+        defaults.set(value, forKey: "showSettingsAtLaunch")
+    }
+
     func setLaunchAtLogin(_ value: Bool) {
         defer { refreshLoginStatus() }
         loginMessage = nil
@@ -80,12 +96,13 @@ final class WindowRules: ObservableObject {
                 try service.unregister()
             }
         } catch {
-            loginMessage = "로그인 시 실행 설정을 변경하지 못했습니다. \(error.localizedDescription)"
+            loginMessage = error.localizedDescription
         }
     }
 
     func setDefaultLayout(_ layout: WindowLayout) {
         defaultLayout = layout
+        for rule in rules where rule.layout == nil && rule.placement == nil { clearResult(rule.id) }
         if let data = try? JSONEncoder().encode(layout) { defaults.set(data, forKey: "defaultLayout") }
     }
 
@@ -93,14 +110,14 @@ final class WindowRules: ObservableObject {
         guard let index = rules.firstIndex(where: { $0.id == id }) else { return }
         rules[index].placement = nil
         rules[index].layout = layout
-        messages[id] = nil
+        clearResult(id)
         persist()
     }
 
     func addApp() -> String? {
         let panel = NSOpenPanel()
-        panel.title = "배치를 적용할 앱 선택"
-        panel.prompt = "앱 추가"
+        panel.title = language.text("Choose an App to Arrange")
+        panel.prompt = language.text("Add App")
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         NSApp.activate(ignoringOtherApps: true)
@@ -129,7 +146,7 @@ final class WindowRules: ObservableObject {
 
     func remove(_ id: String) {
         rules.removeAll { $0.id == id }
-        messages[id] = nil
+        clearResult(id)
         processes = processes.filter { $0.value.bundleID != id }
         persist()
     }
@@ -139,12 +156,13 @@ final class WindowRules: ObservableObject {
               let window = openWindow(for: id) else { return }
         guard let frame = AccessibleWindow.frame(of: window),
               let display = Display.containing(frame, in: Display.all) else {
-            messages[id] = "창 위치와 크기를 읽을 수 없습니다."
+            messages[id] = "Could not read the window size or position."
             return
         }
         rules[index].placement = WindowPlacement(frame: frame, display: display)
         rules[index].layout = nil
-        messages[id] = "현재 창 배치를 저장했습니다."
+        messages[id] = "Saved the current window layout."
+        measurements[id] = WindowMeasurement(size: frame.size, scale: display.scale)
         persist()
     }
 
@@ -173,15 +191,21 @@ final class WindowRules: ObservableObject {
         if let data = try? JSONEncoder().encode(rules) { defaults.set(data, forKey: "windowRules") }
     }
 
+    private func clearResult(_ id: String) {
+        messages[id] = nil
+        measurements[id] = nil
+    }
+
     private func openWindow(for id: String) -> AXUIElement? {
+        clearResult(id)
         guard AXIsProcessTrusted() else {
-            messages[id] = "손쉬운 사용 권한을 먼저 허용해 주세요."
+            messages[id] = "Allow Accessibility access first."
             return nil
         }
         for running in NSRunningApplication.runningApplications(withBundleIdentifier: id) where !running.isHidden {
             if let window = AccessibleWindow.preferredWindow(of: accessibilityApp(running)) { return window }
         }
-        messages[id] = "앱에서 일반 창을 하나 열어 주세요."
+        messages[id] = "Open a standard window in this app."
         return nil
     }
 
@@ -230,15 +254,30 @@ final class WindowRules: ObservableObject {
     }
 
     private func apply(_ rule: WindowRule, to window: AXUIElement) {
+        clearResult(rule.id)
         let displays = Display.all
         guard let current = AccessibleWindow.frame(of: window),
               let display = rule.placement.flatMap({ placement in displays.first { $0.id == placement.displayID } })
                 ?? Display.containing(current, in: displays) else {
-            messages[rule.id] = "창 위치를 확인할 수 없습니다."
+            messages[rule.id] = "Could not read the window size or position."
             return
         }
-        let target = rule.placement?.frame(on: display) ?? (rule.layout ?? defaultLayout).frame(on: display)
-        let applied = AccessibleWindow.apply(target, to: window)
-        messages[rule.id] = applied ? "배치를 적용했습니다." : "이 창에는 지정한 위치나 크기를 모두 적용할 수 없습니다."
+        let layout = rule.layout ?? defaultLayout
+        let requested = rule.placement.map { CGSize(width: $0.width, height: $0.height) }
+            ?? layout.requestedSize(on: display)
+        let target = rule.placement?.frame(on: display) ?? layout.frame(on: display)
+        guard let actual = AccessibleWindow.apply(target, to: window) else {
+            messages[rule.id] = "Could not verify the window size or position."
+            return
+        }
+        let actualDisplay = Display.containing(actual, in: displays) ?? display
+        measurements[rule.id] = WindowMeasurement(size: actual.size, scale: actualDisplay.scale)
+        if !AccessibleWindow.matches(target, actual) {
+            messages[rule.id] = "This window did not match the requested size or position."
+        } else if requested.width > display.visible.width || requested.height > display.visible.height {
+            messages[rule.id] = "Fit the window to the available screen area."
+        } else {
+            messages[rule.id] = "Applied the layout."
+        }
     }
 }

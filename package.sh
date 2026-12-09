@@ -18,7 +18,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/payload" build/dist
 ditto "$app" "$stage/payload/${app##*/}"
 pkgbuild --root "$stage/payload" --component-plist installer/Components.plist \
-    --install-location /Applications --identifier local.windowdefaults.app.pkg \
+    --scripts installer/scripts --install-location /Applications --identifier local.windowdefaults.app.pkg \
     --version "$version" "$stage/WindowDefaults-component.pkg"
 
 signing=()

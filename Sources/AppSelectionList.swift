@@ -4,6 +4,7 @@ struct AppSelectionList: NSViewRepresentable {
     let rules: [WindowRule]
     @Binding var selection: Set<String>
     let language: AppLanguage
+    let selectionColor: NSColor
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -40,7 +41,8 @@ struct AppSelectionList: NSViewRepresentable {
         coordinator.view = self
         coordinator.updating = true
         defer { coordinator.updating = false }
-        if old.language != language || !old.rules.elementsEqual(rules, by: { $0.id == $1.id && $0.name == $1.name }) {
+        if old.language != language || old.selectionColor != selectionColor ||
+            !old.rules.elementsEqual(rules, by: { $0.id == $1.id && $0.name == $1.name }) {
             table.setAccessibilityLabel(language.text("Configured Apps"))
             table.reloadData()
         }
@@ -57,7 +59,7 @@ struct AppSelectionList: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { view.rules.count }
 
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-            AppSelectionRow()
+            AppSelectionRow(color: view.selectionColor)
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -114,10 +116,19 @@ private final class AppSelectionTable: NSTableView {
 }
 
 private final class AppSelectionRow: NSTableRowView {
+    private let color: NSColor
+
+    init(color: NSColor) {
+        self.color = color
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        SettingsTheme.selectionColor.setFill()
+        color.setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 1), xRadius: 6, yRadius: 6).fill()
     }
 }

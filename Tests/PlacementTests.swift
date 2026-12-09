@@ -75,7 +75,40 @@ enum PlacementTests {
         precondition(stored.layout?.pointWidth == 700 && stored.layout?.pointHeight == 425)
         try testReleaseSelection()
         testWindowReadiness()
-        print("Point sizing, legacy migration, anchors, release selection and delayed window readiness passed.")
+        testPermissionRecheck()
+        testSettingsLayout()
+        print("Placement, permission rechecks, settings-window defaults and release selection passed.")
+    }
+
+    private static func testPermissionRecheck() {
+        var status = AccessibilityStatus()
+        precondition(status.update(trusted: false, now: 0) == .checking)
+        precondition(status.update(trusted: false, now: 1) == .checking)
+        precondition(status.update(trusted: true, now: 1.1) == .granted)
+        precondition(status.update(trusted: false, now: 2) == .checking)
+        precondition(status.update(trusted: false, now: 3.4) == .unavailable)
+        precondition(status.update(trusted: false, now: 3.5, userInitiated: true) == .unavailable)
+        precondition(status.update(trusted: true, now: 3.6, userInitiated: true) == .granted)
+        precondition(status.update(trusted: true, now: 4, userInitiated: true) == .granted)
+    }
+
+    private static func testSettingsLayout() {
+        let display = Display(id: "external",
+                              bounds: CGRect(x: -1920, y: -200, width: 1920, height: 1080),
+                              visible: CGRect(x: -1920, y: -172, width: 1920, height: 1000), scale: 2)
+        let expected = CGRect(x: -1536, y: 4, width: 1152, height: 648)
+        let layout = WindowLayout.settingsDefault
+        precondition(layout.frame(on: display) == expected)
+        let appKitFrame = Display.flipWindowCoordinates(expected, around: 1000)
+        precondition(appKitFrame == CGRect(x: -1536, y: 348, width: 1152, height: 648))
+        precondition(Display.flipWindowCoordinates(appKitFrame, around: 1000) == expected)
+        var small = layout
+        small.widthPercent = 15
+        small.heightPercent = 15
+        let minimum = CGSize(width: 620, height: 448)
+        let fitted = small.frame(on: display, minimum: minimum)
+        precondition(fitted.size == minimum)
+        precondition(fitted.midX == display.visible.midX && fitted.midY == display.visible.midY)
     }
 
     private static func testWindowReadiness() {

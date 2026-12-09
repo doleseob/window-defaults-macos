@@ -10,6 +10,8 @@ struct WindowRule: Identifiable, Codable {
     var layout: WindowLayout?
 }
 
+enum SettingsPage { case layouts, settings, general }
+
 struct BatchApplication {
     var applied = 0
     var unmatched = 0
@@ -18,15 +20,19 @@ struct BatchApplication {
 
 final class WindowRules: ObservableObject {
     @Published private(set) var rules: [WindowRule]
-    @Published private(set) var hasPermission = AXIsProcessTrusted()
+    @Published private(set) var permissionState: AccessibilityStatus.State = .checking
+    var hasPermission: Bool { permissionState == .granted }
     @Published private(set) var enabled: Bool
     @Published private(set) var messages: [String: String] = [:]
     @Published private(set) var measurements: [String: WindowMeasurement] = [:]
     @Published private(set) var defaultLayout: WindowLayout
+    @Published private(set) var settingsLayout: WindowLayout
+    @Published private(set) var applySettingsLayoutAtLaunch: Bool
+    @Published private(set) var theme: SettingsTheme
     @Published private(set) var language: AppLanguage
     @Published private(set) var showSettingsAtLaunch: Bool
     @Published private(set) var confirmQuit: Bool
-    @Published var showsGeneralSettings = false
+    @Published var settingsPage: SettingsPage = .layouts
     @Published private(set) var batchResult: BatchApplication?
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var loginMessage: String?
@@ -59,11 +65,14 @@ final class WindowRules: ObservableObject {
 
     private let workspace = NSWorkspace.shared
     private let defaults: UserDefaults
+    private let permissionCheck: () -> Bool
+    private var accessibility = AccessibilityStatus()
     private var processes: [pid_t: ProcessWindows] = [:]
     private var timer: Timer?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, permissionCheck: @escaping () -> Bool = { AXIsProcessTrustedWithOptions(nil) }) {
         self.defaults = defaults
+        self.permissionCheck = permissionCheck
         let decoder = JSONDecoder()
         decoder.userInfo[WindowLayout.previousDisplayScale] = Double(NSScreen.screens.first?.backingScaleFactor ?? 1)
         let savedRules = defaults.data(forKey: "windowRules").flatMap {
@@ -74,6 +83,12 @@ final class WindowRules: ObservableObject {
         }
         rules = savedRules ?? []
         defaultLayout = savedLayout ?? WindowLayout()
+        settingsLayout = defaults.data(forKey: "settingsWindowLayout").flatMap {
+            try? decoder.decode(WindowLayout.self, from: $0)
+        } ?? .settingsDefault
+        applySettingsLayoutAtLaunch = defaults.object(forKey: "applySettingsLayoutAtLaunch") == nil
+            || defaults.bool(forKey: "applySettingsLayoutAtLaunch")
+        theme = defaults.string(forKey: "settingsTheme").flatMap(SettingsTheme.init(rawValue:)) ?? .system
         enabled = defaults.object(forKey: "automaticPlacement") as? Bool ?? true
         language = defaults.string(forKey: "appLanguage").flatMap(AppLanguage.init(rawValue:)) ?? .english
         showSettingsAtLaunch = defaults.object(forKey: "showSettingsAtLaunch") == nil
@@ -98,12 +113,51 @@ final class WindowRules: ObservableObject {
 
     deinit { timer?.invalidate() }
 
-    func requestPermission() {
-        let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+    func openAccessibilitySettings() {
+        if recheckAccessibility() { return }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             workspace.open(url)
         }
+    }
+
+    @discardableResult
+    func recheckAccessibility() -> Bool {
+        watch(userInitiated: true)
+        return hasPermission
+    }
+
+    func refreshAccessibility() { watch() }
+
+    func previewDisplay(for appID: String?, from settingsFrame: CGRect?) -> Display? {
+        let displays = Display.all
+        if let appID, permissionCheck() {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: appID) where !app.isHidden {
+                if let window = AccessibleWindow.preferredWindow(of: accessibilityApp(app)),
+                   let frame = AccessibleWindow.frame(of: window),
+                   let display = Display.containing(frame, in: displays) {
+                    return display
+                }
+            }
+        }
+        if let settingsFrame {
+            return Display.containing(Display.convertWindowCoordinates(settingsFrame), in: displays)
+        }
+        return displays.first
+    }
+
+    func setTheme(_ theme: SettingsTheme) {
+        self.theme = theme
+        defaults.set(theme.rawValue, forKey: "settingsTheme")
+    }
+
+    func setSettingsLayout(_ layout: WindowLayout) {
+        settingsLayout = layout
+        if let data = try? JSONEncoder().encode(layout) { defaults.set(data, forKey: "settingsWindowLayout") }
+    }
+
+    func setApplySettingsLayoutAtLaunch(_ value: Bool) {
+        applySettingsLayoutAtLaunch = value
+        defaults.set(value, forKey: "applySettingsLayoutAtLaunch")
     }
 
     func setEnabled(_ value: Bool) {
@@ -220,7 +274,7 @@ final class WindowRules: ObservableObject {
     }
 
     func applyToApps(_ ids: Set<String>) {
-        guard AXIsProcessTrusted(), !ids.isEmpty else { return }
+        guard permissionCheck(), !ids.isEmpty else { return }
         var result = BatchApplication()
         for rule in rules where ids.contains(rule.id) {
             let windows = NSRunningApplication.runningApplications(withBundleIdentifier: rule.id)
@@ -247,7 +301,7 @@ final class WindowRules: ObservableObject {
     }
 
     func applyToFocusedWindow() {
-        guard AXIsProcessTrusted(), let app = workspace.frontmostApplication,
+        guard permissionCheck(), let app = workspace.frontmostApplication,
               let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
               let window = AccessibleWindow.focusedWindow(of: accessibilityApp(app)) else { return }
         if let rule = rules.first(where: { $0.id == id }) {
@@ -269,7 +323,7 @@ final class WindowRules: ObservableObject {
 
     private func openWindow(for id: String) -> AXUIElement? {
         clearResult(id)
-        guard AXIsProcessTrusted() else {
+        guard permissionCheck() else {
             messages[id] = "Allow Accessibility access first."
             return nil
         }
@@ -286,10 +340,12 @@ final class WindowRules: ObservableObject {
         return app
     }
 
-    private func watch(seedExistingWindows: Bool = false) {
-        let trusted = AXIsProcessTrusted()
+    private func watch(seedExistingWindows: Bool = false, userInitiated: Bool = false) {
+        let trusted = permissionCheck()
         let permissionJustGranted = trusted && !hasPermission
-        if hasPermission != trusted { hasPermission = trusted }
+        let status = accessibility.update(trusted: trusted, now: ProcessInfo.processInfo.systemUptime,
+                                          userInitiated: userInitiated)
+        if permissionState != status { permissionState = status }
         guard trusted, enabled, !rules.isEmpty else {
             processes.removeAll()
             return

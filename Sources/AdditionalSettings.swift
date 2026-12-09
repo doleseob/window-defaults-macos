@@ -3,13 +3,14 @@ import SwiftUI
 struct UpdateSettings: View {
     @ObservedObject var updater: UpdateChecker
     let language: AppLanguage
+    let controlTint: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Toggle(language.text("Check for Updates at Launch"), isOn: Binding(
                     get: { updater.checkAtLaunch }, set: { updater.setCheckAtLaunch($0) }
-                ))
+                )).tint(controlTint)
                 Spacer()
                 Button(language.text("Check for Updates…")) { updater.check() }.disabled(updater.busy)
             }

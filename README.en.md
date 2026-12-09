@@ -6,7 +6,7 @@ Window Defaults is a menu bar utility that gives selected apps a default window 
 
 ## Install and set up
 
-1. Open `WindowDefaults-0.4.0-Clean.pkg`, and finish installation. **Window Defaults** opens automatically in the signed-in desktop. To build the installer from source, install Xcode or Command Line Tools and run `./package.sh`. The installer is written to `build/dist/`.
+1. Open `WindowDefaults-0.5.0-Clean.pkg`, and finish installation. **Window Defaults** opens automatically in the signed-in desktop. To build the installer from source, install Xcode or Command Line Tools and run `./package.sh`. The installer is written to `build/dist/`.
 2. Open settings from the window icon in the menu bar. Enable **Window Defaults** under **System Settings → Privacy & Security → Accessibility**.
 3. Use **Add App** to choose target apps. Edit the shared layout in **Defaults**, or pick a custom layout for each app.
 4. Settings open at launch by default. Turn this off under **Show Settings at Launch**. Choose English, Korean or Japanese under **Language**. English is the default.
@@ -23,3 +23,11 @@ Press **Control–Option–Command–R** to apply the layout to the active windo
 Install GitHub CLI and run `gh auth login` with an account that has access to this private repository. Use **Check for Updates**, or leave **Check for Updates at Launch** enabled. The download is verified against GitHub’s SHA-256 digest before macOS Installer opens. Once installation begins, the installer closes the existing installed app and launches the new version after a successful install. Complete any macOS administrator approval prompts.
 
 The `-Clean.pkg` resets Window Defaults’ Accessibility approval before replacing an existing installation and requests removal of its login item. The in-app or standard-package update does not reset permissions. The private 0.4.0 build uses Apple Development signing for the first time. macOS may ask you to re-approve Accessibility once when upgrading from an ad hoc build. The in-app updater verifies the incoming app against the installed app’s signing requirement.
+
+## Settings window, display previews, and themes
+
+- The Settings window has its own default layout, centered at 60% of the display width and height. Focus it and press your existing layout shortcut, or use **Apply Now**. The app can arrange its own Settings window directly. Disable **Apply Settings Window Layout at Launch** to restore the last saved frame.
+- **Preview on Display** shows a click-through outline with the target size. Sliders and anchor changes update it live. Press Return to commit typed numbers.
+- Choose the system appearance or Lavender, Porcelain White, Latte, Snow Storm, Graphite, Mocha, or Polar Night under **General → Appearance**. [Catppuccin palette](https://catppuccin.com/palette/) · [Nord palette](https://www.nordtheme.com/docs/colors-and-palettes/)
+
+Use **General → Accessibility → Recheck** to query macOS for the running app’s current approval. Settings displays the path of the running copy if access is unconfirmed.

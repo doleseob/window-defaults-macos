@@ -35,7 +35,7 @@ enum WindowAnchor: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-struct WindowLayout: Codable {
+struct WindowLayout: Codable, Equatable {
     enum SizeMode: String, CaseIterable, Codable {
         case proportional, points
     }
@@ -57,6 +57,13 @@ struct WindowLayout: Codable {
     init(sizeMode: SizeMode = .proportional, anchor: WindowAnchor = .center) {
         self.sizeMode = sizeMode
         self.anchor = anchor
+    }
+
+    static var settingsDefault: Self {
+        var layout = Self()
+        layout.widthPercent = 60
+        layout.heightPercent = 60
+        return layout
     }
 
     init(from decoder: Decoder) throws {
@@ -106,11 +113,11 @@ struct WindowLayout: Codable {
         }
     }
 
-    func frame(on display: Display) -> CGRect {
+    func frame(on display: Display, minimum: CGSize = .zero) -> CGRect {
         let size = requestedSize(on: display)
         let alignment = anchor.alignment
-        let width = min(size.width, display.visible.width)
-        let height = min(size.height, display.visible.height)
+        let width = min(max(size.width, minimum.width), display.visible.width)
+        let height = min(max(size.height, minimum.height), display.visible.height)
         return display.fit(CGRect(
             x: display.visible.minX + (display.visible.width - width) * alignment.x,
             y: display.visible.minY + (display.visible.height - height) * alignment.y,
@@ -150,18 +157,24 @@ struct Display {
     let visible: CGRect
     let scale: CGFloat
 
+    static func flipWindowCoordinates(_ frame: CGRect, around primaryTop: CGFloat) -> CGRect {
+        CGRect(x: frame.minX, y: primaryTop - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// AppKit and AX use opposite vertical origins.
+    static func convertWindowCoordinates(_ frame: CGRect) -> CGRect {
+        guard let primary = NSScreen.screens.first else { return frame }
+        return flipWindowCoordinates(frame, around: primary.frame.maxY)
+    }
+
     static var all: [Display] {
         guard let primary = NSScreen.screens.first else { return [] }
         return NSScreen.screens.compactMap { screen in
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
                   let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value) else { return nil }
-            func accessibilityRect(_ frame: CGRect) -> CGRect {
-                CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY,
-                       width: frame.width, height: frame.height)
-            }
             return Display(id: CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String,
-                           bounds: accessibilityRect(screen.frame),
-                           visible: accessibilityRect(screen.visibleFrame),
+                           bounds: flipWindowCoordinates(screen.frame, around: primary.frame.maxY),
+                           visible: flipWindowCoordinates(screen.visibleFrame, around: primary.frame.maxY),
                            scale: screen.backingScaleFactor)
         }
     }

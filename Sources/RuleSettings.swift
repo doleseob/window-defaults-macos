@@ -5,13 +5,17 @@ struct RuleSettings: View {
     @ObservedObject var model: WindowRules
     @ObservedObject var shortcut: PlacementShortcut
     @ObservedObject var updater: UpdateChecker
+    @Environment(\.colorScheme) private var colorScheme
+    private var palette: SettingsPalette { model.theme.palette(for: colorScheme) }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            if !model.hasPermission { permissionBanner }
-            if model.showsGeneralSettings {
+            if model.permissionState == .unavailable { permissionBanner }
+            if model.settingsPage == .general {
                 ScrollView { general.padding(24).frame(maxWidth: 870, alignment: .leading) }
+            } else if model.settingsPage == .settings {
+                ScrollView { settingsLayout.padding(24).frame(maxWidth: 870, alignment: .leading) }
             } else {
                 HSplitView {
                     sidebar.frame(minWidth: 210, idealWidth: 237, maxWidth: 325)
@@ -20,8 +24,9 @@ struct RuleSettings: View {
                 }
             }
         }
-        .background(SettingsTheme.surface)
-        .tint(SettingsTheme.action)
+        .background(palette.surface)
+        .preferredColorScheme(model.theme.preferredScheme)
+        .tint(palette.action)
         .font(SettingsTypeface.font(model.language, size: 13))
         .environment(\.locale, model.language.locale)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -33,29 +38,33 @@ struct RuleSettings: View {
         HStack {
             Text("Window Defaults").font(SettingsTypeface.font(.english, size: 21, strong: true))
             Spacer()
-            Picker(tr("Settings Section"), selection: $model.showsGeneralSettings) {
-                Text(tr("Layouts")).tag(false)
-                Text(tr("General")).tag(true)
+            Picker(tr("Settings Section"), selection: $model.settingsPage) {
+                Text(tr("Layouts")).tag(SettingsPage.layouts)
+                Text(tr("Settings Window")).tag(SettingsPage.settings)
+                Text(tr("General")).tag(SettingsPage.general)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            .frame(width: 220)
+            .tint(palette.control)
+            .frame(width: 360)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
-        .overlay(alignment: .bottom) { Rectangle().fill(SettingsTheme.line).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
     }
 
     private var permissionBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "accessibility")
-            Text(tr("Allow Accessibility access to move and resize windows."))
+            Text(tr("macOS could not confirm Accessibility access for this running copy."))
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button(tr("Open Accessibility Settings")) { model.requestPermission() }
+            Button(tr("Recheck")) { model.recheckAccessibility() }
+            Button(tr("Open Accessibility Settings")) { model.openAccessibilitySettings() }
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 10)
-        .background(SettingsTheme.permission)
+        .background(palette.permission)
     }
 
     private var sidebar: some View {
@@ -67,7 +76,7 @@ struct RuleSettings: View {
                     .font(SettingsTypeface.font(model.language, size: 14, strong: true))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
-                    .background(model.selection.isEmpty ? SettingsTheme.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(model.selection.isEmpty ? palette.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 10)
@@ -89,7 +98,8 @@ struct RuleSettings: View {
             }
             .padding(.horizontal, 14)
 
-            AppSelectionList(rules: model.rules, selection: $model.selection, language: model.language)
+            AppSelectionList(rules: model.rules, selection: $model.selection, language: model.language,
+                             selectionColor: palette.selectionColor)
             .overlay {
                 if model.rules.isEmpty {
                     Text(tr("Add an app to set its window layout."))
@@ -111,7 +121,7 @@ struct RuleSettings: View {
             .padding(.bottom, 4)
         }
         .padding(.vertical, 14)
-        .background(SettingsTheme.sidebar)
+        .background(palette.sidebar)
     }
 
     private var addApps: some View {
@@ -146,7 +156,7 @@ struct RuleSettings: View {
                 heading(tr("Defaults"))
                 Text(tr("Used by new rules, apps set to Use Defaults, and the shortcut for unregistered apps."))
                     .foregroundStyle(.secondary)
-                layoutEditor(Binding(get: { model.defaultLayout }, set: { model.setDefaultLayout($0) }))
+                LayoutEditor(model: model, layout: Binding(get: { model.defaultLayout }, set: { model.setDefaultLayout($0) }))
                 Button(tr("Restore Defaults")) { model.setDefaultLayout(WindowLayout()) }
             } else if model.selection.count == 1,
                       let rule = model.rules.first(where: { model.selection.contains($0.id) }) {
@@ -168,6 +178,7 @@ struct RuleSettings: View {
                     .disabled(!model.hasPermission || model.rules.isEmpty)
                 Button(tr("Apply to Selected Apps")) { applyBatch(model.selection) }
                     .buttonStyle(.borderedProminent)
+                    .tint(palette.control)
                     .disabled(!model.hasPermission || model.selection.isEmpty)
             }
             if let result = model.batchResult {
@@ -183,6 +194,31 @@ struct RuleSettings: View {
         model.applyToApps(ids)
     }
 
+    private var settingsLayout: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            heading(tr("Settings Window"))
+            Text(tr("Use the active-window shortcut while Settings is focused to apply this layout."))
+                .foregroundStyle(.secondary)
+            Toggle(tr("Apply Settings Window Layout at Launch"), isOn: Binding(
+                get: { model.applySettingsLayoutAtLaunch },
+                set: { model.setApplySettingsLayoutAtLaunch($0) }
+            )).tint(palette.control)
+            LayoutEditor(model: model, layout: Binding(
+                get: { model.settingsLayout }, set: { model.setSettingsLayout($0) }
+            ), minimum: SettingsWindow.minimumFrameSize)
+            HStack {
+                Button(tr("Restore Defaults")) { model.setSettingsLayout(.settingsDefault) }
+                Button(tr("Apply Now")) {
+                    let window = NSApp.keyWindow as? SettingsWindow
+                    window?.makeFirstResponder(nil)
+                    window?.apply(model.settingsLayout)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.control)
+            }
+        }
+    }
+
     private var general: some View {
         VStack(alignment: .leading, spacing: 18) {
             heading(tr("General"))
@@ -191,7 +227,7 @@ struct RuleSettings: View {
                 Toggle(tr("Launch at Login"), isOn: Binding(
                     get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
                     set: { model.setLaunchAtLogin($0) }
-                ))
+                )).tint(palette.control)
                 if model.loginStatus == .requiresApproval {
                     Button(tr("Open Login Items")) { SMAppService.openSystemSettingsLoginItems() }
                 }
@@ -201,13 +237,13 @@ struct RuleSettings: View {
                 }
                 Toggle(tr("Show Settings at Launch"), isOn: Binding(
                     get: { model.showSettingsAtLaunch }, set: { model.setShowSettingsAtLaunch($0) }
-                ))
+                )).tint(palette.control)
                 Toggle(tr("Confirm Before Quitting"), isOn: Binding(
                     get: { model.confirmQuit }, set: { model.setConfirmQuit($0) }
-                ))
+                )).tint(palette.control)
                 Toggle(tr("Apply to New Windows"), isOn: Binding(
                     get: { model.enabled }, set: { model.setEnabled($0) }
-                ))
+                )).tint(palette.control)
             }
             Divider()
             HStack {
@@ -223,6 +259,23 @@ struct RuleSettings: View {
             }
             Divider()
             HStack {
+                subheading(tr("Accessibility"))
+                Spacer()
+                Text(tr(permissionLabel)).foregroundStyle(.secondary)
+                Button(tr("Recheck")) { model.recheckAccessibility() }
+                if model.permissionState == .unavailable {
+                    Button(tr("Open Accessibility Settings")) { model.openAccessibilitySettings() }
+                }
+            }
+            if model.permissionState == .unavailable {
+                Text(model.language.format("Running copy: %@", Bundle.main.bundleURL.path))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Divider()
+            themePicker
+            Divider()
+            HStack {
                 Picker(tr("Language"), selection: Binding(
                     get: { model.language }, set: { model.setLanguage($0) }
                 )) {
@@ -232,7 +285,48 @@ struct RuleSettings: View {
                 Spacer()
                 Text("Window Defaults \(UpdateChecker.version) · by.nerka").foregroundStyle(.secondary)
             }
-            UpdateSettings(updater: updater, language: model.language)
+            UpdateSettings(updater: updater, language: model.language, controlTint: palette.control)
+        }
+    }
+
+    private var permissionLabel: String {
+        switch model.permissionState {
+        case .checking: "Checking Access…"
+        case .granted: "Allowed"
+        case .unavailable: "Access Unconfirmed"
+        }
+    }
+
+    private var themePicker: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            subheading(tr("Appearance"))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 169), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(SettingsTheme.allCases) { theme in
+                    let samples = theme.palette(for: colorScheme)
+                    let selected = model.theme == theme
+                    Button { model.setTheme(theme) } label: {
+                        HStack(spacing: 7) {
+                            HStack(spacing: 1) {
+                                Rectangle().fill(samples.surface)
+                                Rectangle().fill(samples.sidebar)
+                                Rectangle().fill(samples.action)
+                            }
+                            .frame(width: 28, height: 15)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.line) }
+                            Text(tr(theme.title)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            if selected { Image(systemName: "checkmark").foregroundStyle(palette.action) }
+                        }
+                        .padding(7)
+                        .background(selected ? palette.selection : palette.surface, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? palette.action : palette.line) }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
         }
     }
 
@@ -256,10 +350,11 @@ struct RuleSettings: View {
             .fixedSize()
 
             if rule.layout != nil {
-                layoutEditor(Binding(
+                LayoutEditor(model: model, layout: Binding(
                     get: { model.rules.first(where: { $0.id == rule.id })?.layout ?? model.defaultLayout },
                     set: { model.setLayout($0, for: rule.id) }
-                ))
+                ), appID: rule.id)
+                .id(rule.id)
             } else if let placement = rule.placement {
                 Text(model.language.format("Captured size: %@ × %@ pt · Offset: %@, %@ pt",
                                            decimal(placement.width), decimal(placement.height),
@@ -279,60 +374,6 @@ struct RuleSettings: View {
                 Text(measurement.description(in: model.language)).foregroundStyle(.secondary).monospacedDigit()
             }
         }
-    }
-
-    private func layoutEditor(_ layout: Binding<WindowLayout>) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker(tr("Window Size"), selection: layout.sizeMode) {
-                Text(tr("Screen Percentage")).tag(WindowLayout.SizeMode.proportional)
-                Text(tr("Points (pt)")).tag(WindowLayout.SizeMode.points)
-            }
-            .fixedSize()
-            if layout.wrappedValue.sizeMode == .proportional {
-                dimensions("%", width: layout.widthPercent, height: layout.heightPercent, decimals: 1)
-            } else {
-                dimensions("pt", width: layout.pointWidth, height: layout.pointHeight, decimals: 2)
-            }
-            subheading(tr("Screen Anchor"))
-            HStack(alignment: .center, spacing: 14) {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(32), spacing: 5), count: 3), spacing: 5) {
-                    ForEach(WindowAnchor.allCases) { anchor in
-                        let selected = layout.wrappedValue.anchor == anchor
-                        Button { layout.wrappedValue.anchor = anchor } label: {
-                            Image(systemName: selected ? "circle.inset.filled" : "circle")
-                                .frame(width: 32, height: 27)
-                                .background(selected ? SettingsTheme.selection : SettingsTheme.surface,
-                                            in: RoundedRectangle(cornerRadius: 5))
-                                .foregroundStyle(selected ? SettingsTheme.action : Color.secondary)
-                                .accessibilityLabel(tr(anchor.title))
-                                .accessibilityAddTraits(selected ? .isSelected : [])
-                        }
-                        .buttonStyle(.plain)
-                        .help(tr(anchor.title))
-                    }
-                }
-                .frame(width: 110)
-                .padding(7)
-                .background(SettingsTheme.sidebar, in: RoundedRectangle(cornerRadius: 9))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr(layout.wrappedValue.anchor.title))
-                    Text(tr("Anchors use the available area beside the menu bar and Dock."))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private func dimensions(_ unit: String, width: Binding<Double>, height: Binding<Double>, decimals: Int) -> some View {
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...decimals)).locale(model.language.locale)
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            LabeledContent(tr("Width")) { TextField(tr("Width"), value: width, format: format).labelsHidden() }
-            LabeledContent(tr("Height")) { TextField(tr("Height"), value: height, format: format).labelsHidden() }
-            Text(unit).foregroundStyle(.secondary)
-        }
-        .textFieldStyle(.roundedBorder)
-        .frame(maxWidth: 340)
-        .help(tr("Press Return to save the value."))
     }
 
     private func decimal(_ value: CGFloat) -> String {

@@ -13,6 +13,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var languageChanges: AnyCancellable?
     private var updateChanges: AnyCancellable?
+    private var themeChanges: AnyCancellable?
     private var keyMonitor: Any?
     private var askingToQuit = false
 
@@ -33,9 +34,12 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
-        shortcut.start { [weak self] in self?.model.applyToFocusedWindow() }
+        shortcut.start { [weak self] in self?.applyLayoutToKeyWindow() }
         languageChanges = model.$language.sink { [weak self] language in
             self?.settingsWindow?.title = language.text("Window Defaults Settings")
+        }
+        themeChanges = model.$theme.sink { [weak self] theme in
+            self?.settingsWindow?.appearance = theme.windowAppearance
         }
         updateChanges = updater.$state.sink { [weak self] state in
             let symbol: String
@@ -61,8 +65,8 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addMenuItem(tr("Check for Updates…"), action: #selector(checkForUpdates), to: menu)
         let automatic = addMenuItem(tr("Apply to New Windows"), action: #selector(toggleAutomatic), to: menu)
         automatic.state = model.enabled ? .on : .off
-        if !model.hasPermission {
-            addMenuItem(tr("Open Accessibility Settings"), action: #selector(requestPermission), to: menu)
+        if model.permissionState == .unavailable {
+            addMenuItem(tr("Recheck Accessibility"), action: #selector(recheckAccessibility), to: menu)
         }
         menu.addItem(.separator())
         addMenuItem(tr("Quit Window Defaults"), action: #selector(quit), key: "q", to: menu)
@@ -82,31 +86,50 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window = settingsWindow
         } else {
             window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 590),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              styleMask: SettingsWindow.styles,
                               backing: .buffered, defer: false)
             window.title = model.language.text("Window Defaults Settings")
             window.isReleasedWhenClosed = false
+            window.appearance = model.theme.windowAppearance
             window.contentViewController = NSHostingController(rootView: RuleSettings(model: model, shortcut: shortcut, updater: updater))
             window.setContentSize(NSSize(width: 780, height: 590))
-            window.contentMinSize = NSSize(width: 710, height: 540)
+            window.contentMinSize = SettingsWindow.minimumContentSize
             if !window.setFrameUsingName("SettingsWindow") { window.center() }
             window.setFrameAutosaveName("SettingsWindow")
             settingsWindow = window
+            if model.applySettingsLayoutAtLaunch { (window as? SettingsWindow)?.apply(model.settingsLayout) }
         }
         model.refreshLoginStatus()
+        model.refreshAccessibility()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model.refreshAccessibility()
+    }
+
+    private func applyLayoutToKeyWindow() {
+        if NSApp.isActive, let window = NSApp.keyWindow as? SettingsWindow {
+            window.apply(model.settingsLayout)
+        } else {
+            model.applyToFocusedWindow()
+        }
+    }
+
     @objc private func toggleAutomatic() { model.setEnabled(!model.enabled) }
     @objc private func checkForUpdates() {
-        model.showsGeneralSettings = true
+        model.settingsPage = .general
         showSettings()
         if case .available = updater.state { return }
         updater.check()
     }
 
-    @objc private func requestPermission() { model.requestPermission() }
+    @objc private func recheckAccessibility() {
+        model.settingsPage = .general
+        showSettings()
+        model.recheckAccessibility()
+    }
     @objc private func quit() { NSApp.terminate(nil) }
 
     private func installKeyboardCommands() {
@@ -148,6 +171,19 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 final class SettingsWindow: NSWindow {
+    static let styles: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+    static let minimumContentSize = NSSize(width: 620, height: 420)
+    static var minimumFrameSize: CGSize {
+        frameRect(forContentRect: CGRect(origin: .zero, size: minimumContentSize), styleMask: styles).size
+    }
+
+    func apply(_ layout: WindowLayout) {
+        guard !isMiniaturized, !styleMask.contains(.fullScreen),
+              let display = Display.containing(Display.convertWindowCoordinates(frame), in: Display.all) else { return }
+        let target = layout.frame(on: display, minimum: Self.minimumFrameSize)
+        setFrame(Display.convertWindowCoordinates(target), display: true)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
            event.charactersIgnoringModifiers?.lowercased() == "w" {

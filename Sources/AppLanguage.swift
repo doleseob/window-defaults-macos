@@ -34,17 +34,11 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 struct WindowMeasurement {
     let size: CGSize
-    let scale: CGFloat
 
     func description(in language: AppLanguage) -> String {
         func points(_ value: CGFloat) -> String {
             Double(value).formatted(.number.precision(.fractionLength(0...1)).locale(language.locale))
         }
-        func pixels(_ value: CGFloat) -> String {
-            Double(value * scale).formatted(.number.precision(.fractionLength(0)).locale(language.locale))
-        }
-        return language.format("Measured: %@ × %@ pt (%@ × %@ px) · %@× display",
-                               points(size.width), points(size.height), pixels(size.width),
-                               pixels(size.height), points(scale))
+        return language.format("Measured: %@ × %@ pt", points(size.width), points(size.height))
     }
 }

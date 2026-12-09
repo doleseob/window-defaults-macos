@@ -10,6 +10,12 @@ struct WindowRule: Identifiable, Codable {
     var layout: WindowLayout?
 }
 
+struct BatchApplication {
+    var applied = 0
+    var unmatched = 0
+    var appsWithoutWindows = 0
+}
+
 final class WindowRules: ObservableObject {
     @Published private(set) var rules: [WindowRule]
     @Published private(set) var hasPermission = AXIsProcessTrusted()
@@ -19,6 +25,9 @@ final class WindowRules: ObservableObject {
     @Published private(set) var defaultLayout: WindowLayout
     @Published private(set) var language: AppLanguage
     @Published private(set) var showSettingsAtLaunch: Bool
+    @Published private(set) var batchResult: BatchApplication?
+    @Published var selectAppsForBatch = false
+    @Published var batchSelection: Set<String> = []
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var loginMessage: String?
     @Published var selection: String?
@@ -37,17 +46,30 @@ final class WindowRules: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        rules = defaults.data(forKey: "windowRules").flatMap {
-            try? JSONDecoder().decode([WindowRule].self, from: $0)
-        } ?? []
-        defaultLayout = defaults.data(forKey: "defaultLayout").flatMap {
-            try? JSONDecoder().decode(WindowLayout.self, from: $0)
-        } ?? WindowLayout()
+        let decoder = JSONDecoder()
+        decoder.userInfo[WindowLayout.previousDisplayScale] = Double(NSScreen.screens.first?.backingScaleFactor ?? 1)
+        let savedRules = defaults.data(forKey: "windowRules").flatMap {
+            try? decoder.decode([WindowRule].self, from: $0)
+        }
+        let savedLayout = defaults.data(forKey: "defaultLayout").flatMap {
+            try? decoder.decode(WindowLayout.self, from: $0)
+        }
+        rules = savedRules ?? []
+        defaultLayout = savedLayout ?? WindowLayout()
         enabled = defaults.object(forKey: "automaticPlacement") as? Bool ?? true
         language = defaults.string(forKey: "appLanguage").flatMap(AppLanguage.init(rawValue:)) ?? .english
         showSettingsAtLaunch = defaults.object(forKey: "showSettingsAtLaunch") == nil
             || defaults.bool(forKey: "showSettingsAtLaunch")
         selection = ""
+        if !defaults.bool(forKey: "didMigratePointLayouts") {
+            if let savedRules, let data = try? JSONEncoder().encode(savedRules) {
+                defaults.set(data, forKey: "windowRules")
+            }
+            if let savedLayout, let data = try? JSONEncoder().encode(savedLayout) {
+                defaults.set(data, forKey: "defaultLayout")
+            }
+            defaults.set(true, forKey: "didMigratePointLayouts")
+        }
         watch(seedExistingWindows: true)
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.watch()
@@ -162,7 +184,7 @@ final class WindowRules: ObservableObject {
         rules[index].placement = WindowPlacement(frame: frame, display: display)
         rules[index].layout = nil
         messages[id] = "Saved the current window layout."
-        measurements[id] = WindowMeasurement(size: frame.size, scale: display.scale)
+        measurements[id] = WindowMeasurement(size: frame.size)
         persist()
     }
 
@@ -170,6 +192,32 @@ final class WindowRules: ObservableObject {
         guard let rule = rules.first(where: { $0.id == id }),
               let window = openWindow(for: id) else { return }
         apply(rule, to: window)
+    }
+
+    func chooseBatchApps() {
+        batchSelection = Set(selection.flatMap { $0.isEmpty ? nil : [$0] } ?? [])
+        selectAppsForBatch = true
+    }
+
+    func applyToApps(_ ids: Set<String>) {
+        guard AXIsProcessTrusted(), !ids.isEmpty else { return }
+        var result = BatchApplication()
+        for rule in rules where ids.contains(rule.id) {
+            let windows = NSRunningApplication.runningApplications(withBundleIdentifier: rule.id)
+                .filter { !$0.isHidden }
+                .flatMap { AccessibleWindow.windows(of: accessibilityApp($0)) ?? [] }
+                .filter { AccessibleWindow.isStandard($0) && AccessibleWindow.isAvailable($0) }
+            if windows.isEmpty {
+                clearResult(rule.id)
+                messages[rule.id] = "Open a standard window in this app."
+                result.appsWithoutWindows += 1
+            }
+            for window in windows {
+                if apply(rule, to: window) { result.applied += 1 }
+                else { result.unmatched += 1 }
+            }
+        }
+        batchResult = result
     }
 
     func applyToFocusedWindow() {
@@ -253,14 +301,15 @@ final class WindowRules: ObservableObject {
         }
     }
 
-    private func apply(_ rule: WindowRule, to window: AXUIElement) {
+    @discardableResult
+    private func apply(_ rule: WindowRule, to window: AXUIElement) -> Bool {
         clearResult(rule.id)
         let displays = Display.all
         guard let current = AccessibleWindow.frame(of: window),
               let display = rule.placement.flatMap({ placement in displays.first { $0.id == placement.displayID } })
                 ?? Display.containing(current, in: displays) else {
             messages[rule.id] = "Could not read the window size or position."
-            return
+            return false
         }
         let layout = rule.layout ?? defaultLayout
         let requested = rule.placement.map { CGSize(width: $0.width, height: $0.height) }
@@ -268,16 +317,17 @@ final class WindowRules: ObservableObject {
         let target = rule.placement?.frame(on: display) ?? layout.frame(on: display)
         guard let actual = AccessibleWindow.apply(target, to: window) else {
             messages[rule.id] = "Could not verify the window size or position."
-            return
+            return false
         }
-        let actualDisplay = Display.containing(actual, in: displays) ?? display
-        measurements[rule.id] = WindowMeasurement(size: actual.size, scale: actualDisplay.scale)
+        measurements[rule.id] = WindowMeasurement(size: actual.size)
         if !AccessibleWindow.matches(target, actual) {
             messages[rule.id] = "This window did not match the requested size or position."
+            return false
         } else if requested.width > display.visible.width || requested.height > display.visible.height {
             messages[rule.id] = "Fit the window to the available screen area."
         } else {
             messages[rule.id] = "Applied the layout."
         }
+        return true
     }
 }

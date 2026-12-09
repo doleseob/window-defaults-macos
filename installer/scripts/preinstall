@@ -4,8 +4,34 @@ set -euo pipefail
 applications="${3%/}/Applications"
 legacy="$applications/창 배치.app"
 destination="$applications/Window Defaults.app"
-if [[ -d "$legacy" && ! -L "$legacy" && ! -e "$destination" && ! -L "$destination" ]]; then
-    if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$legacy/Contents/Info.plist" 2>/dev/null)" == local.windowdefaults.app ]]; then
-        mv "$legacy" "$destination"
-    fi
+
+is_window_defaults() {
+    [[ -d "$1" && ! -L "$1" ]] &&
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null)" == local.windowdefaults.app ]]
+}
+
+stop_installed_app() {
+    local bundle="$1" pid executable attempt command
+    is_window_defaults "$bundle" || return 0
+    executable="$bundle/Contents/MacOS/WindowDefaults"
+    while read -r pid command; do
+        [[ "$command" == "$executable" ]] || continue
+        if [[ "$(/bin/ps -p "$pid" -o comm=)" != "$executable" ]]; then continue; fi
+        kill -TERM "$pid" 2>/dev/null || continue
+        for ((attempt = 0; attempt < 20; attempt++)); do
+            [[ "$(/bin/ps -p "$pid" -o comm=)" == "$executable" ]] || break
+            /bin/sleep 0.25
+        done
+        if [[ "$(/bin/ps -p "$pid" -o comm=)" == "$executable" ]]; then
+            printf '%s\n' 'Window Defaults did not close. Quit the app and try the installation again.' >&2
+            return 1
+        fi
+    done < <(/bin/ps -axww -o pid= -o comm=)
+}
+
+stop_installed_app "$destination"
+stop_installed_app "$legacy"
+
+if is_window_defaults "$legacy" && [[ ! -e "$destination" && ! -L "$destination" ]]; then
+    /bin/mv "$legacy" "$destination"
 fi

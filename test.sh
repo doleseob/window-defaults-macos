@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 xcrun swiftc -module-cache-path "$PWD/build/ModuleCache/tests" \
-    Sources/AppLanguage.swift Sources/WindowPlacement.swift Sources/WindowRules.swift Tests/PlacementTests.swift -o build/placement-tests
+    Sources/AppLanguage.swift Sources/WindowPlacement.swift Sources/WindowRules.swift Sources/UpdateChecker.swift Tests/PlacementTests.swift -o build/placement-tests
 build/placement-tests

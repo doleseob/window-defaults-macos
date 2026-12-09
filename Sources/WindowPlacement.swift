@@ -37,24 +37,43 @@ enum WindowAnchor: String, CaseIterable, Codable, Identifiable {
 
 struct WindowLayout: Codable {
     enum SizeMode: String, CaseIterable, Codable {
-        case proportional, pixels, points
+        case proportional, points
     }
 
     var sizeMode: SizeMode = .proportional
-    var pixelWidth = 1600
-    var pixelHeight = 900
     var anchor: WindowAnchor = .center
     private var widthPercentage: Double?
     private var heightPercentage: Double?
-    private var widthInPoints: Int?
-    private var heightInPoints: Int?
+    private var widthInPoints: Double?
+    private var heightInPoints: Double?
 
-    init(sizeMode: SizeMode = .proportional, pixelWidth: Int = 1600, pixelHeight: Int = 900,
-         anchor: WindowAnchor = .center) {
+    static let previousDisplayScale = CodingUserInfoKey(rawValue: "previousDisplayScale")!
+
+    private enum CodingKeys: CodingKey {
+        case sizeMode, anchor, widthPercentage, heightPercentage, widthInPoints, heightInPoints
+    }
+    private enum LegacyKeys: CodingKey { case pixelWidth, pixelHeight }
+
+    init(sizeMode: SizeMode = .proportional, anchor: WindowAnchor = .center) {
         self.sizeMode = sizeMode
-        self.pixelWidth = pixelWidth
-        self.pixelHeight = pixelHeight
         self.anchor = anchor
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let mode = try values.decode(String.self, forKey: .sizeMode)
+        sizeMode = SizeMode(rawValue: mode) ?? .points
+        anchor = try values.decode(WindowAnchor.self, forKey: .anchor)
+        widthPercentage = try values.decodeIfPresent(Double.self, forKey: .widthPercentage)
+        heightPercentage = try values.decodeIfPresent(Double.self, forKey: .heightPercentage)
+        widthInPoints = try values.decodeIfPresent(Double.self, forKey: .widthInPoints)
+        heightInPoints = try values.decodeIfPresent(Double.self, forKey: .heightInPoints)
+        if mode == "pixels" {
+            let previous = try decoder.container(keyedBy: LegacyKeys.self)
+            let scale = (decoder.userInfo[Self.previousDisplayScale] as? Double) ?? 1
+            pointWidth = Double(try previous.decodeIfPresent(Int.self, forKey: .pixelWidth) ?? 1600) / scale
+            pointHeight = Double(try previous.decodeIfPresent(Int.self, forKey: .pixelHeight) ?? 900) / scale
+        }
     }
 
     var widthPercent: Double {
@@ -67,14 +86,14 @@ struct WindowLayout: Codable {
         set { heightPercentage = Self.validPercent(newValue, fallback: 82.4) }
     }
 
-    var pointWidth: Int {
+    var pointWidth: Double {
         get { widthInPoints ?? 800 }
-        set { widthInPoints = max(1, newValue) }
+        set { widthInPoints = newValue.isFinite ? max(1, newValue) : 800 }
     }
 
-    var pointHeight: Int {
+    var pointHeight: Double {
         get { heightInPoints ?? 450 }
-        set { heightInPoints = max(1, newValue) }
+        set { heightInPoints = newValue.isFinite ? max(1, newValue) : 450 }
     }
 
     func requestedSize(on display: Display) -> CGSize {
@@ -82,9 +101,6 @@ struct WindowLayout: Codable {
         case .proportional:
             CGSize(width: display.bounds.width * widthPercent / 100,
                    height: display.bounds.height * heightPercent / 100)
-        case .pixels:
-            CGSize(width: CGFloat(max(1, pixelWidth)) / display.scale,
-                   height: CGFloat(max(1, pixelHeight)) / display.scale)
         case .points:
             CGSize(width: CGFloat(pointWidth), height: CGFloat(pointHeight))
         }

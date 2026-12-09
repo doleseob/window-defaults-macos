@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+
+# Launch into the signed-in desktop only when installing on the startup volume.
+[[ "$3" == / ]] || exit 0
+app="/Applications/Window Defaults.app"
+uid="$(/usr/bin/stat -f %u /dev/console)"
+[[ "$uid" -ge 501 && "$uid" -lt 65534 && -d "$app" ]] || exit 0
+
+if ! /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" /usr/bin/open -a "$app"; then
+    printf '%s\n' 'Window Defaults was installed. Open it from Applications to start it.' >&2
+fi

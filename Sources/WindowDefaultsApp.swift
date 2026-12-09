@@ -3,12 +3,15 @@ import ServiceManagement
 import Combine
 
 @main
+@MainActor
 final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = WindowRules()
     private let shortcut = PlacementShortcut()
+    private let updater = UpdateChecker()
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var languageChanges: AnyCancellable?
+    private var updateChanges: AnyCancellable?
 
     static func main() {
         let app = NSApplication.shared
@@ -28,6 +31,12 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         languageChanges = model.$language.sink { [weak self] language in
             self?.settingsWindow?.title = language.text("Window Defaults Settings")
         }
+        updateChanges = updater.$state.sink { [weak self] state in
+            let symbol: String
+            if case .available = state { symbol = "arrow.down.circle" } else { symbol = "macwindow" }
+            self?.statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Window Defaults")
+        }
+        if updater.checkAtLaunch { updater.check() }
         if model.showSettingsAtLaunch {
             DispatchQueue.main.async { [weak self] in self?.showSettings() }
         }
@@ -43,6 +52,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         addMenuItem(tr("Settings…"), action: #selector(showSettings), to: menu)
+        addMenuItem(tr("Check for Updates…"), action: #selector(checkForUpdates), to: menu)
         let automatic = addMenuItem(tr("Apply to New Windows"), action: #selector(toggleAutomatic), to: menu)
         automatic.state = model.enabled ? .on : .off
         if !model.hasPermission {
@@ -65,14 +75,14 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let settingsWindow {
             window = settingsWindow
         } else {
-            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 550),
+            window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 590),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
             window.title = model.language.text("Window Defaults Settings")
             window.isReleasedWhenClosed = false
-            window.contentViewController = NSHostingController(rootView: RuleSettings(model: model, shortcut: shortcut))
-            window.setContentSize(NSSize(width: 740, height: 550))
-            window.contentMinSize = NSSize(width: 680, height: 490)
+            window.contentViewController = NSHostingController(rootView: RuleSettings(model: model, shortcut: shortcut, updater: updater))
+            window.setContentSize(NSSize(width: 780, height: 590))
+            window.contentMinSize = NSSize(width: 710, height: 540)
             window.center()
             settingsWindow = window
         }
@@ -82,13 +92,31 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleAutomatic() { model.setEnabled(!model.enabled) }
+    @objc private func checkForUpdates() {
+        showSettings()
+        if case .available = updater.state { return }
+        updater.check()
+    }
+
     @objc private func requestPermission() { model.requestPermission() }
     @objc private func quit() { NSApp.terminate(nil) }
+}
+
+final class SettingsWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "w" {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 private struct RuleSettings: View {
     @ObservedObject var model: WindowRules
     @ObservedObject var shortcut: PlacementShortcut
+    @ObservedObject var updater: UpdateChecker
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -113,7 +141,11 @@ private struct RuleSettings: View {
             }
             HStack {
                 Label(tr("Apply Layout to Active Window"), systemImage: "keyboard")
-                Text(PlacementShortcut.label).font(.system(.body, design: .monospaced))
+                Text(shortcut.keys.label).font(.system(.body, design: .monospaced))
+                Button(tr("Change Shortcut…")) { shortcut.edit() }
+                    .popover(isPresented: $shortcut.isEditing, arrowEdge: .bottom) {
+                        ShortcutSettings(shortcut: shortcut, language: model.language)
+                    }
             }
             if model.loginStatus == .requiresApproval {
                 HStack {
@@ -126,8 +158,8 @@ private struct RuleSettings: View {
                 Text(model.language.format("Could not change the login setting. %@", loginMessage))
                     .foregroundStyle(.secondary)
             }
-            if !shortcut.available {
-                Text(tr("The global shortcut could not be registered. Check for a conflicting shortcut."))
+            if !shortcut.available, !shortcut.isEditing {
+                Text(tr(shortcut.warning ?? "That shortcut is already in use or unavailable."))
                     .foregroundStyle(.secondary)
             }
             if !model.hasPermission {
@@ -181,6 +213,15 @@ private struct RuleSettings: View {
                         }
                     }
                     .padding(.leading, 8)
+                    Menu(tr("Apply Layouts")) {
+                        Button(tr("Apply to All Apps")) {
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            model.applyToApps(Set(model.rules.map(\.id)))
+                        }
+                        Button(tr("Apply to Selected Apps…")) { model.chooseBatchApps() }
+                    }
+                    .disabled(!model.hasPermission || model.rules.isEmpty)
+                    .padding(.leading, 8)
                 }
                 .frame(minWidth: 195, idealWidth: 210, maxWidth: 280, maxHeight: .infinity)
 
@@ -197,12 +238,20 @@ private struct RuleSettings: View {
                 }
                 .frame(minWidth: 390)
             }
+            if let result = model.batchResult {
+                Text(model.language.format("Windows arranged: %d · Unmatched: %d · Apps without windows: %d",
+                                           result.applied, result.unmatched, result.appsWithoutWindows))
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            UpdateSettings(updater: updater, language: model.language)
         }
         .padding(16)
         .environment(\.locale, model.language.locale)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()
         }
+        .sheet(isPresented: $model.selectAppsForBatch) { BatchAppPicker(model: model) }
     }
 
     private func tr(_ key: String) -> String { model.language.text(key) }
@@ -267,7 +316,6 @@ private struct RuleSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             Picker(tr("Window Size"), selection: layout.sizeMode) {
                 Text(tr("Screen Percentage")).tag(WindowLayout.SizeMode.proportional)
-                Text(tr("Pixels (px)")).tag(WindowLayout.SizeMode.pixels)
                 Text(tr("Points (pt)")).tag(WindowLayout.SizeMode.points)
             }
             switch layout.wrappedValue.sizeMode {
@@ -276,14 +324,9 @@ private struct RuleSettings: View {
                            format: .number.precision(.fractionLength(0...1)).locale(model.language.locale))
                 Text(tr("Enter the width and height as percentages of the full display, from 1 to 100."))
                     .foregroundStyle(.secondary)
-            case .pixels:
-                dimensions("px", width: positive(layout.pixelWidth), height: positive(layout.pixelHeight),
-                           format: .number.grouping(.never).locale(model.language.locale))
-                Text(tr("Pixels are scaled for the target display. At 2×, 1 pt = 2 px."))
-                    .foregroundStyle(.secondary)
             case .points:
                 dimensions("pt", width: layout.pointWidth, height: layout.pointHeight,
-                           format: .number.grouping(.never).locale(model.language.locale))
+                           format: .number.precision(.fractionLength(0...2)).locale(model.language.locale))
                 Text(tr("Points are the units macOS uses for window size."))
                     .foregroundStyle(.secondary)
             }
@@ -314,10 +357,6 @@ private struct RuleSettings: View {
 
     private func decimal(_ value: CGFloat) -> String {
         Double(value).formatted(.number.precision(.fractionLength(0...1)).locale(model.language.locale))
-    }
-
-    private func positive(_ value: Binding<Int>) -> Binding<Int> {
-        Binding(get: { value.wrappedValue }, set: { value.wrappedValue = max(1, $0) })
     }
 
     private enum RuleMode: Hashable { case inherited, custom, captured }

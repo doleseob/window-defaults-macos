@@ -10,9 +10,6 @@ enum PlacementTests {
         let external = Display(id: "external",
                                bounds: CGRect(x: -1920, y: -120, width: 1920, height: 1080),
                                visible: CGRect(x: -1920, y: -96, width: 1920, height: 1056), scale: 1)
-        let pixelLayout = WindowLayout(sizeMode: .pixels, pixelWidth: 1601, pixelHeight: 900, anchor: .bottomRight)
-        precondition(pixelLayout.frame(on: retina) == CGRect(x: 639.5, y: 394, width: 800.5, height: 450))
-        precondition(pixelLayout.frame(on: external) == CGRect(x: -1601, y: 60, width: 1601, height: 900))
         var pointLayout = WindowLayout(sizeMode: .points)
         pointLayout.pointWidth = 860
         pointLayout.pointHeight = 480
@@ -33,8 +30,8 @@ enum PlacementTests {
         let decoded = try JSONDecoder().decode(WindowLayout.self, from: encoded)
         precondition(decoded.widthPercent == 100 && decoded.heightPercent == 1)
 
-        let measured = WindowMeasurement(size: CGSize(width: 800.5, height: 450), scale: 2)
-        precondition(measured.description(in: .english) == "Measured: 800.5 × 450 pt (1,601 × 900 px) · 2× display")
+        let measured = WindowMeasurement(size: CGSize(width: 800.5, height: 450))
+        precondition(measured.description(in: .english) == "Measured: 800.5 × 450 pt")
         precondition(!AccessibleWindow.matches(CGRect(x: 0, y: 0, width: 800.5, height: 450),
                                                CGRect(x: 0, y: 0, width: 800, height: 450)))
 
@@ -44,10 +41,12 @@ enum PlacementTests {
             CGPoint(x: 0, y: 394), CGPoint(x: 320, y: 394), CGPoint(x: 640, y: 394)
         ]
         for (anchor, origin) in zip(WindowAnchor.allCases, expectedOrigins) {
-            let layout = WindowLayout(sizeMode: .pixels, anchor: anchor)
+            let layout = WindowLayout(sizeMode: .points, anchor: anchor)
             precondition(layout.frame(on: retina).origin == origin)
         }
-        let oversized = WindowLayout(sizeMode: .pixels, pixelWidth: 10000, pixelHeight: 10000)
+        var oversized = WindowLayout(sizeMode: .points)
+        oversized.pointWidth = 10000
+        oversized.pointHeight = 10000
         precondition(oversized.frame(on: retina) == retina.visible)
         let initial = WindowLayout().frame(on: retina)
         precondition(retina.visible.contains(initial) && abs(initial.midX - retina.visible.midX) <= 0.5)
@@ -64,10 +63,37 @@ enum PlacementTests {
          {"id":"example.editor","name":"Editor"},
          {"id":"example.terminal","name":"Terminal","layout":{"sizeMode":"pixels","pixelWidth":1400,"pixelHeight":850,"anchor":"center"}}]
         """.utf8)
-        let migrated = try JSONDecoder().decode([WindowRule].self, from: legacyData)
+        let legacyDecoder = JSONDecoder()
+        legacyDecoder.userInfo[WindowLayout.previousDisplayScale] = 2.0
+        let migrated = try legacyDecoder.decode([WindowRule].self, from: legacyData)
         precondition(migrated[0].layout == nil && migrated[0].placement?.frame(on: external) == example)
         precondition(migrated[1].layout == nil && migrated[1].placement == nil)
-        precondition(migrated[2].layout?.pixelWidth == 1400 && migrated[2].layout?.widthPercent == 75.3)
-        print("Percentage, point and pixel sizing, actual measurements, anchors, and legacy settings passed.")
+        precondition(migrated[2].layout?.sizeMode == .points && migrated[2].layout?.pointWidth == 700)
+        precondition(migrated[2].layout?.pointHeight == 425)
+        let persisted = try JSONEncoder().encode(migrated[2])
+        let stored = try JSONDecoder().decode(WindowRule.self, from: persisted)
+        precondition(stored.layout?.pointWidth == 700 && stored.layout?.pointHeight == 425)
+        try testReleaseSelection()
+        print("Point sizing, legacy migration, anchors and verified release selection passed.")
+    }
+
+    private static func testReleaseSelection() throws {
+        let asset = UpdateRelease.Asset(name: "WindowDefaults-0.10.0.pkg", digest: "sha256:" + String(repeating: "a", count: 64))
+        let release = UpdateRelease(tagName: "v0.10.0", assets: [asset])
+        let incoming = try release.installer(newerThan: "0.9.0")
+        precondition(incoming?.name == asset.name)
+        let current = try release.installer(newerThan: "0.10.0")
+        let newer = try release.installer(newerThan: "0.11.0")
+        precondition(current == nil && newer == nil)
+        for invalid in [
+            UpdateRelease(tagName: "v0.10.0", assets: []),
+            UpdateRelease(tagName: "v0.10.0", assets: [.init(name: asset.name, digest: "sha256:invalid")]),
+            UpdateRelease(tagName: "v0.10.0-beta", assets: [asset])
+        ] {
+            do {
+                _ = try invalid.installer(newerThan: "0.9.0")
+                preconditionFailure("An unverifiable release was accepted")
+            } catch UpdateError.invalidRelease {}
+        }
     }
 }

@@ -1,0 +1,25 @@
+# 버전 관리와 배포
+
+## 버전
+
+`VERSION`의 첫 버전은 `0.1.0`이다. 기능 업데이트는 가운데 숫자를 올리고 마지막 숫자를 0으로 되돌린다. 예를 들어 `0.1.3 → 0.2.0`이다. 버그 수정만 포함하면 마지막 숫자를 올린다. 예를 들어 `0.1.0 → 0.1.1`이다. 빌드 스크립트는 `VERSION`을 앱 표시 버전, 숫자 번들 버전, 설치 패키지 버전에 반영한다. 릴리스 커밋에는 `v0.1.0` 형식의 Git 태그를 붙인다.
+
+## 설치 패키지 빌드
+
+`./test.sh`로 픽셀 크기, 아홉 기준점, 이전 설정 호환성을 확인한다. `./package.sh`는 Apple Silicon과 Intel을 포함하는 유니버설 앱, macOS 13 이상에서 `/Applications`에 설치하는 `.pkg`, SHA-256 검증 파일을 생성한다. 패키지 식별자와 앱 번들 식별자를 유지하면 같은 경로에 업그레이드하고 기존 앱별 설정을 계속 사용할 수 있다. 최초 공개 서명 이후에는 동일 팀의 서명 정체성을 유지하고, 업그레이드 후 손쉬운 사용 권한과 로그인 항목이 유지되는지 실기기에서 확인한다.
+
+## 외부 배포 계획
+
+1. 비공개 소스 저장소에서 버전과 변경 사항을 검토한다. macOS 13과 최신 버전에서 설치 및 덮어쓰기, 로그인 자동 실행, Safari·Chrome의 새 창과 단축키, Retina와 외장 모니터를 확인한다. 두 CPU 아키텍처에서 실제 실행도 확인한다.
+2. Apple Developer ID Application과 Developer ID Installer 인증서를 준비하고, 배포용 Mac의 키체인에 notarization 프로필을 저장한다. 아래 변수는 실행 환경에서 설정하고 인증서나 자격 증명은 Git에 저장하지 않는다.
+3. 서명 및 공증 후 패키지와 SHA-256을 권한이 없는 테스트 계정에서 다운로드해 설치한다. 검토가 끝나면 소스 저장소는 비공개로 유지하면서 배포용 저장소나 다운로드 페이지에 설치 파일과 변경 내역을 게시한다.
+4. 초기 배포는 버전별 설치 파일로 관리한다. 자동 업데이트는 배포 채널을 확정한 뒤 추가 여부를 결정한다.
+
+```bash
+WINDOW_DEFAULTS_APP_IDENTITY='Developer ID Application: …' \
+WINDOW_DEFAULTS_INSTALLER_IDENTITY='Developer ID Installer: …' \
+WINDOW_DEFAULTS_NOTARY_PROFILE='window-defaults' \
+./package.sh
+```
+
+공증 프로필을 지정하면 스크립트가 공증을 요청하고 승인 티켓을 설치 파일에 첨부한다. 로컬 기본 빌드는 앱에 임시 서명을 하고 설치 파일은 Developer ID 서명과 공증 없이 생성한다. [Apple Developer ID 및 공증 안내](https://developer.apple.com/developer-id/)

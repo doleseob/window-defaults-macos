@@ -3,7 +3,7 @@ import SwiftUI
 struct UpdateSettings: View {
     @ObservedObject var updater: UpdateChecker
     let language: AppLanguage
-    let controlTint: Color
+    let controlTint: Color?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

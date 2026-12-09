@@ -77,7 +77,42 @@ enum PlacementTests {
         testWindowReadiness()
         testPermissionRecheck()
         testSettingsLayout()
-        print("Placement, permission rechecks, settings-window defaults and release selection passed.")
+        try testPreviewDragging()
+        print("Placement, permission rechecks, settings-window defaults, direct preview dragging and release selection passed.")
+    }
+
+    private static func testPreviewDragging() throws {
+        let screen = CGRect(x: -1000, y: 0, width: 1000, height: 800)
+        let visible = CGRect(x: -1000, y: 25, width: 1000, height: 750)
+        let display = Display(id: "external", bounds: screen, visible: visible, scale: 2)
+        let start = CGRect(x: 120, y: 100, width: 400, height: 260)
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let minSize = CGSize(width: 160, height: 120)
+        let moved = PreviewHandle.move.frame(from: start, translation: CGSize(width: 900, height: -1000),
+                                              within: bounds, minimum: minSize)
+        precondition(moved == CGRect(x: 400, y: 0, width: 400, height: 260))
+        let expanded = PreviewHandle.topLeft.frame(from: start, translation: CGSize(width: -300, height: 400),
+                                                    within: bounds, minimum: minSize)
+        precondition(expanded == CGRect(x: 0, y: 100, width: 520, height: 500))
+        let compact = PreviewHandle.bottomRight.frame(from: start, translation: CGSize(width: -500, height: 500),
+                                                      within: bounds, minimum: minSize)
+        precondition(compact == CGRect(x: 120, y: 240, width: 160, height: 120))
+
+        var layout = WindowLayout.settingsDefault
+        let resized = CGRect(x: -820, y: 61, width: 420, height: 375)
+        layout.setFromPreview(resized, on: display, minimum: .zero, resized: true)
+        precondition(layout.frame(on: display) == resized)
+        precondition(layout.widthPercent == 42 && layout.heightPercent == 46.9)
+        let relocated = resized.offsetBy(dx: -100, dy: 80)
+        layout.setFromPreview(relocated, on: display, minimum: .zero, resized: false)
+        precondition(layout.frame(on: display) == relocated)
+        let encoded = try JSONEncoder().encode(layout)
+        let decoded = try JSONDecoder().decode(WindowLayout.self, from: encoded)
+        precondition(decoded.frame(on: display) == relocated)
+        layout.anchor = .topRight
+        precondition(layout.customAlignment == nil)
+        precondition(layout.frame(on: display).maxX == display.visible.maxX)
+        precondition(layout.frame(on: display).minY == display.visible.minY)
     }
 
     private static func testPermissionRecheck() {

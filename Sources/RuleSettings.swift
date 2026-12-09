@@ -5,8 +5,7 @@ struct RuleSettings: View {
     @ObservedObject var model: WindowRules
     @ObservedObject var shortcut: PlacementShortcut
     @ObservedObject var updater: UpdateChecker
-    @Environment(\.colorScheme) private var colorScheme
-    private var palette: SettingsPalette { model.theme.palette(for: colorScheme) }
+    private var palette: SettingsPalette { model.theme.palette }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +25,7 @@ struct RuleSettings: View {
         }
         .background(palette.surface)
         .preferredColorScheme(model.theme.preferredScheme)
-        .tint(palette.action)
+        .tint(palette.usesSystemColors ? nil : palette.action)
         .font(SettingsTypeface.font(model.language, size: 13))
         .environment(\.locale, model.language.locale)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -271,6 +270,11 @@ struct RuleSettings: View {
                 Text(model.language.format("Running copy: %@", Bundle.main.bundleURL.path))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                Text(tr("If the switch is already on, remove that entry and add this copy again."))
+                    .foregroundStyle(.secondary)
+                Button(tr("Reveal Running App")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }
             }
             Divider()
             themePicker
@@ -302,7 +306,7 @@ struct RuleSettings: View {
             subheading(tr("Appearance"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 169), spacing: 8)], alignment: .leading, spacing: 8) {
                 ForEach(SettingsTheme.allCases) { theme in
-                    let samples = theme.palette(for: colorScheme)
+                    let samples = theme.palette
                     let selected = model.theme == theme
                     Button { model.setTheme(theme) } label: {
                         HStack(spacing: 7) {

@@ -6,7 +6,7 @@ Window Defaults is a menu bar utility that gives selected apps a default window 
 
 ## Install and set up
 
-1. Open `WindowDefaults-0.5.0-Clean.pkg`, and finish installation. **Window Defaults** opens automatically in the signed-in desktop. To build the installer from source, install Xcode or Command Line Tools and run `./package.sh`. The installer is written to `build/dist/`.
+1. Open `WindowDefaults-0.6.0-Clean.pkg`, and finish installation. **Window Defaults** opens automatically in the signed-in desktop. To build the installer from source, install Xcode or Command Line Tools and run `./package.sh`. The installer is written to `build/dist/`.
 2. Open settings from the window icon in the menu bar. Enable **Window Defaults** under **System Settings → Privacy & Security → Accessibility**.
 3. Use **Add App** to choose target apps. Edit the shared layout in **Defaults**, or pick a custom layout for each app.
 4. Settings open at launch by default. Turn this off under **Show Settings at Launch**. Choose English, Korean or Japanese under **Language**. English is the default.
@@ -27,7 +27,9 @@ The `-Clean.pkg` resets Window Defaults’ Accessibility approval before replaci
 ## Settings window, display previews, and themes
 
 - The Settings window has its own default layout, centered at 60% of the display width and height. Focus it and press your existing layout shortcut, or use **Apply Now**. The app can arrange its own Settings window directly. Disable **Apply Settings Window Layout at Launch** to restore the last saved frame.
-- **Preview on Display** shows a click-through outline with the target size. Sliders and anchor changes update it live. Press Return to commit typed numbers.
-- Choose the system appearance or Lavender, Porcelain White, Latte, Snow Storm, Graphite, Mocha, or Polar Night under **General → Appearance**. [Catppuccin palette](https://catppuccin.com/palette/) · [Nord palette](https://www.nordtheme.com/docs/colors-and-palettes/)
+- **Preview on Display** shows a click-through outline with the target size. Sliders and anchor changes update it live. Press Return to commit typed numbers. Turn on **Edit on Display** to move the preview by its top handle and resize it from a corner. Release the mouse to update the fields. Press **Esc** to close.
+- Choose macOS Default or Lavender, Porcelain White, Latte, Snow Storm, Graphite, Mocha, or Polar Night under **General → Appearance**. [Catppuccin palette](https://catppuccin.com/palette/) · [Nord palette](https://www.nordtheme.com/docs/colors-and-palettes/)
 
 Use **General → Accessibility → Recheck** to query macOS for the running app’s current approval. Settings displays the path of the running copy if access is unconfirmed.
+
+The standard 0.6.0 package updates files in the existing app bundle in place. Use the clean package for first-time installation. If access remains unconfirmed, **Reveal Running App** identifies the copy to add in System Settings.

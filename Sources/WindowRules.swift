@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Combine
+import OSLog
 import ServiceManagement
 
 struct WindowRule: Identifiable, Codable {
@@ -67,8 +68,12 @@ final class WindowRules: ObservableObject {
     private let defaults: UserDefaults
     private let permissionCheck: () -> Bool
     private var accessibility = AccessibilityStatus()
+    private let accessibilityLog = Logger(subsystem: "local.windowdefaults.app", category: "Accessibility")
     private var processes: [pid_t: ProcessWindows] = [:]
     private var timer: Timer?
+    private enum LayoutPreference: Hashable { case settings, defaults, rules }
+    private var pendingLayoutPreferences: Set<LayoutPreference> = []
+    private var layoutSave: DispatchWorkItem?
 
     init(defaults: UserDefaults = .standard, permissionCheck: @escaping () -> Bool = { AXIsProcessTrustedWithOptions(nil) }) {
         self.defaults = defaults
@@ -111,7 +116,10 @@ final class WindowRules: ObservableObject {
         self.timer = timer
     }
 
-    deinit { timer?.invalidate() }
+    deinit {
+        timer?.invalidate()
+        layoutSave?.cancel()
+    }
 
     func openAccessibilitySettings() {
         if recheckAccessibility() { return }
@@ -151,8 +159,9 @@ final class WindowRules: ObservableObject {
     }
 
     func setSettingsLayout(_ layout: WindowLayout) {
+        guard settingsLayout != layout else { return }
         settingsLayout = layout
-        if let data = try? JSONEncoder().encode(layout) { defaults.set(data, forKey: "settingsWindowLayout") }
+        scheduleLayoutSave(.settings)
     }
 
     func setApplySettingsLayoutAtLaunch(_ value: Bool) {
@@ -200,17 +209,46 @@ final class WindowRules: ObservableObject {
     }
 
     func setDefaultLayout(_ layout: WindowLayout) {
+        guard defaultLayout != layout else { return }
         defaultLayout = layout
         for rule in rules where rule.layout == nil && rule.placement == nil { clearResult(rule.id) }
-        if let data = try? JSONEncoder().encode(layout) { defaults.set(data, forKey: "defaultLayout") }
+        scheduleLayoutSave(.defaults)
     }
 
     func setLayout(_ layout: WindowLayout?, for id: String) {
-        guard let index = rules.firstIndex(where: { $0.id == id }) else { return }
-        rules[index].placement = nil
-        rules[index].layout = layout
+        guard let index = rules.firstIndex(where: { $0.id == id }),
+              rules[index].placement != nil || rules[index].layout != layout else { return }
+        var rule = rules[index]
+        rule.placement = nil
+        rule.layout = layout
+        rules[index] = rule
         clearResult(id)
-        persist()
+        scheduleLayoutSave(.rules)
+    }
+
+    private func scheduleLayoutSave(_ preference: LayoutPreference) {
+        pendingLayoutPreferences.insert(preference)
+        layoutSave?.cancel()
+        let task = DispatchWorkItem { [weak self] in self?.flushLayoutChanges() }
+        layoutSave = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: task)
+    }
+
+    func flushLayoutChanges() {
+        layoutSave?.cancel()
+        layoutSave = nil
+        let encoder = JSONEncoder()
+        for preference in pendingLayoutPreferences {
+            switch preference {
+            case .settings:
+                if let data = try? encoder.encode(settingsLayout) { defaults.set(data, forKey: "settingsWindowLayout") }
+            case .defaults:
+                if let data = try? encoder.encode(defaultLayout) { defaults.set(data, forKey: "defaultLayout") }
+            case .rules:
+                persist()
+            }
+        }
+        pendingLayoutPreferences.removeAll()
     }
 
     func addApp() -> String? {
@@ -317,8 +355,8 @@ final class WindowRules: ObservableObject {
     }
 
     private func clearResult(_ id: String) {
-        messages[id] = nil
-        measurements[id] = nil
+        if messages[id] != nil { messages[id] = nil }
+        if measurements[id] != nil { measurements[id] = nil }
     }
 
     private func openWindow(for id: String) -> AXUIElement? {
@@ -345,7 +383,10 @@ final class WindowRules: ObservableObject {
         let permissionJustGranted = trusted && !hasPermission
         let status = accessibility.update(trusted: trusted, now: ProcessInfo.processInfo.systemUptime,
                                           userInitiated: userInitiated)
-        if permissionState != status { permissionState = status }
+        if permissionState != status {
+            permissionState = status
+            accessibilityLog.info("Running copy Accessibility status: \(String(describing: status), privacy: .public)")
+        }
         guard trusted, enabled, !rules.isEmpty else {
             processes.removeAll()
             return

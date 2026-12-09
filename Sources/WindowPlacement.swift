@@ -41,7 +41,10 @@ struct WindowLayout: Codable, Equatable {
     }
 
     var sizeMode: SizeMode = .proportional
-    var anchor: WindowAnchor = .center
+    var anchor: WindowAnchor = .center {
+        didSet { customAlignment = nil }
+    }
+    private(set) var customAlignment: CGPoint?
     private var widthPercentage: Double?
     private var heightPercentage: Double?
     private var widthInPoints: Double?
@@ -50,7 +53,7 @@ struct WindowLayout: Codable, Equatable {
     static let previousDisplayScale = CodingUserInfoKey(rawValue: "previousDisplayScale")!
 
     private enum CodingKeys: CodingKey {
-        case sizeMode, anchor, widthPercentage, heightPercentage, widthInPoints, heightInPoints
+        case sizeMode, anchor, customAlignment, widthPercentage, heightPercentage, widthInPoints, heightInPoints
     }
     private enum LegacyKeys: CodingKey { case pixelWidth, pixelHeight }
 
@@ -71,6 +74,7 @@ struct WindowLayout: Codable, Equatable {
         let mode = try values.decode(String.self, forKey: .sizeMode)
         sizeMode = SizeMode(rawValue: mode) ?? .points
         anchor = try values.decode(WindowAnchor.self, forKey: .anchor)
+        customAlignment = try values.decodeIfPresent(CGPoint.self, forKey: .customAlignment)
         widthPercentage = try values.decodeIfPresent(Double.self, forKey: .widthPercentage)
         heightPercentage = try values.decodeIfPresent(Double.self, forKey: .heightPercentage)
         widthInPoints = try values.decodeIfPresent(Double.self, forKey: .widthInPoints)
@@ -115,7 +119,7 @@ struct WindowLayout: Codable, Equatable {
 
     func frame(on display: Display, minimum: CGSize = .zero) -> CGRect {
         let size = requestedSize(on: display)
-        let alignment = anchor.alignment
+        let alignment = customAlignment ?? anchor.alignment
         let width = min(max(size.width, minimum.width), display.visible.width)
         let height = min(max(size.height, minimum.height), display.visible.height)
         return display.fit(CGRect(
@@ -123,6 +127,27 @@ struct WindowLayout: Codable, Equatable {
             y: display.visible.minY + (display.visible.height - height) * alignment.y,
             width: width, height: height
         ))
+    }
+
+    mutating func setFromPreview(_ frame: CGRect, on display: Display, minimum: CGSize, resized: Bool) {
+        if resized {
+            switch sizeMode {
+            case .proportional:
+                widthPercent = Double(frame.width / display.bounds.width * 100)
+                heightPercent = Double(frame.height / display.bounds.height * 100)
+            case .points:
+                pointWidth = Double(frame.width)
+                pointHeight = Double(frame.height)
+            }
+        }
+        let size = self.frame(on: display, minimum: minimum).size
+        func fraction(offset: CGFloat, remaining: CGFloat) -> CGFloat {
+            remaining > 0 ? min(1, max(0, offset / remaining)) : 0.5
+        }
+        customAlignment = CGPoint(
+            x: fraction(offset: frame.minX - display.visible.minX, remaining: display.visible.width - size.width),
+            y: fraction(offset: frame.minY - display.visible.minY, remaining: display.visible.height - size.height)
+        )
     }
 
     private static func validPercent(_ value: Double, fallback: Double) -> Double {

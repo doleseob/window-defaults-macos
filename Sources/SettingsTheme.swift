@@ -30,7 +30,7 @@ enum SettingsTheme: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: "System Appearance"
+        case .system: "macOS Default"
         case .lavender: "Lavender"
         case .porcelain: "Porcelain White"
         case .latte: "Latte"
@@ -53,9 +53,9 @@ enum SettingsTheme: String, CaseIterable, Identifiable {
         preferredScheme.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
     }
 
-    func palette(for scheme: ColorScheme) -> SettingsPalette {
+    var palette: SettingsPalette {
         switch self {
-        case .system: (scheme == .dark ? Self.graphite : .lavender).palette(for: scheme)
+        case .system: .macOS
         case .lavender: SettingsPalette(0xFAF9FC, 0xEFEDF7, 0x65598D, 0xE4DDF5, 0xDED9ED, 0xF9ECDC)
         case .porcelain: SettingsPalette(0xFFFFFF, 0xF3F6F8, 0x295C72, 0xDCECF1, 0xDCE4E8, 0xFFF2D9)
         case .latte: SettingsPalette(0xFCFAF7, 0xEFF1F5, 0x64409C, 0xE9DFF6, 0xDFD9E6, 0xF8E8D5)
@@ -71,24 +71,39 @@ struct SettingsPalette {
     let surface: Color
     let sidebar: Color
     let action: Color
-    let control: Color
+    let control: Color?
     let selection: Color
     let line: Color
     let permission: Color
     let selectionColor: NSColor
     let actionColor: NSColor
+    let usesSystemColors: Bool
 
     init(_ surface: UInt32, _ sidebar: UInt32, _ action: UInt32, _ selection: UInt32,
          _ line: UInt32, _ permission: UInt32, control: UInt32? = nil) {
-        self.surface = Color(nsColor: Self.rgb(surface))
-        self.sidebar = Color(nsColor: Self.rgb(sidebar))
-        actionColor = Self.rgb(action)
+        self.init(surface: Self.rgb(surface), sidebar: Self.rgb(sidebar), actionColor: Self.rgb(action),
+                  selectionColor: Self.rgb(selection), line: Self.rgb(line), permission: Self.rgb(permission),
+                  control: Self.rgb(control ?? action))
+    }
+
+    static var macOS: Self {
+        Self(surface: .windowBackgroundColor, sidebar: .controlBackgroundColor, actionColor: .controlAccentColor,
+             selectionColor: .unemphasizedSelectedContentBackgroundColor, line: .separatorColor,
+             permission: .underPageBackgroundColor, control: nil)
+    }
+
+    private init(surface: NSColor, sidebar: NSColor, actionColor: NSColor, selectionColor: NSColor,
+                 line: NSColor, permission: NSColor, control: NSColor?) {
+        self.surface = Color(nsColor: surface)
+        self.sidebar = Color(nsColor: sidebar)
+        self.actionColor = actionColor
         self.action = Color(nsColor: actionColor)
-        self.control = Color(nsColor: Self.rgb(control ?? action))
-        selectionColor = Self.rgb(selection)
+        self.control = control.map { Color(nsColor: $0) }
+        self.selectionColor = selectionColor
         self.selection = Color(nsColor: selectionColor)
-        self.line = Color(nsColor: Self.rgb(line))
-        self.permission = Color(nsColor: Self.rgb(permission))
+        self.line = Color(nsColor: line)
+        self.permission = Color(nsColor: permission)
+        usesSystemColors = control == nil
     }
 
     private static func rgb(_ hex: UInt32) -> NSColor {

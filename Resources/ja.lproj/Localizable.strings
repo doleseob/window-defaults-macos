@@ -3,6 +3,7 @@
 "Accessibility" = "アクセシビリティ";
 "Add App" = "アプリを追加";
 "Add an app to set its window layout." = "アプリを追加してウインドウの配置を設定します。";
+"Adjust with Sliders" = "スライダーでサイズを調整";
 "Allow Accessibility access first." = "先にアクセシビリティのアクセスを許可してください。";
 "Allowed" = "許可済み";
 "Anchors use the available area beside the menu bar and Dock." = "メニューバーと Dock を除いた使用可能領域を基準にします。";
@@ -30,6 +31,7 @@
 "Check for Updates…" = "アップデートを確認…";
 "Checking Access…" = "確認中…";
 "Checking for updates…" = "アップデートを確認中…";
+"Choose a screen anchor to reset the custom position." = "画面上の基準点を選ぶと、手動で指定した位置がリセットされます。";
 "Choose an App to Arrange" = "配置を設定するアプリを選択";
 "Choose from Applications…" = "アプリケーションから選択…";
 "Command" = "Command";
@@ -43,14 +45,23 @@
 "Could not read the window size or position." = "ウインドウのサイズまたは位置を取得できませんでした。";
 "Could not verify the window size or position." = "ウインドウのサイズまたは位置を確認できませんでした。";
 "Custom Layout" = "このアプリで個別に設定";
+"Custom Position" = "手動で指定した位置";
 "Defaults" = "基本設定";
 "Deselect All" = "選択をすべて解除";
 "Downloading and verifying the update…" = "アップデートをダウンロードして検証中…";
+"Drag the sliders or enter a number and press Return. Press Esc to close." = "スライダーをドラッグするか、数値を入力して Return を押します。Esc で閉じます。";
+"Drag the top handle to move and a corner to resize. Release to update the fields." = "上部のハンドルで移動し、角をドラッグしてサイズを変更します。マウスを離すと入力欄に反映されます。";
+"Drag to adjust height." = "ドラッグして高さを調整します。";
+"Drag to adjust width." = "ドラッグして幅を調整します。";
+"Edit on Display" = "画面上で直接編集";
+"Enter Dimensions" = "サイズを数値で入力";
+"Enter a number and press Return. Press Esc to close." = "数値を入力して Return を押します。Esc で閉じます。";
 "Fit the window to the available screen area." = "使用可能な画面領域に収まるように調整しました。";
 "General" = "一般";
 "Graphite" = "グラファイト";
 "Height" = "高さ";
 "Hide Display Preview" = "画面のプレビューを閉じる";
+"If the switch is already on, remove that entry and add this copy again." = "スイッチがオンになっている場合は、既存の項目を削除し、現在のアプリを追加し直してください。";
 "Include Command, Control, or Option in the shortcut." = "Command、Control、Option のいずれかを含めてください。";
 "Install GitHub CLI and sign in to access private updates." = "非公開アップデートを確認するには GitHub CLI をインストールしてログインしてください。";
 "Install Update…" = "アップデートをインストール…";
@@ -64,6 +75,7 @@
 "Layouts" = "ウインドウ配置";
 "Measured: %@ × %@ pt" = "実測: %@ × %@ pt";
 "Mocha" = "モカ";
+"Move Preview" = "プレビューを移動";
 "Open Accessibility Settings" = "アクセシビリティ設定を開く";
 "Open Login Items" = "ログイン項目を開く";
 "Open a standard window in this app." = "このアプリで通常のウインドウを開いてください。";
@@ -71,6 +83,7 @@
 "Points (pt)" = "ポイント (pt)";
 "Polar Night" = "ポーラーナイト";
 "Porcelain White" = "ポーセリンホワイト";
+"Press Esc to close the preview." = "Esc キーでプレビューを閉じます。";
 "Press Return to save the value." = "Return キーで値を保存します。";
 "Preview on Display" = "画面にプレビュー";
 "Preview · %@ × %@ pt" = "プレビュー · %@ × %@ pt";
@@ -81,7 +94,9 @@
 "Recheck Accessibility" = "アクセシビリティ権限を再確認";
 "Recheck" = "再確認";
 "Remove Selected App" = "選択したアプリを削除";
+"Resize Preview" = "プレビューのサイズを変更";
 "Restore Defaults" = "初期設定に戻す";
+"Reveal Running App" = "実行中のアプリを Finder で表示";
 "Running copy: %@" = "実行中のパス: %@";
 "Save Shortcut" = "ショートカットを保存";
 "Saved the current window layout." = "現在のウインドウ配置を保存しました。";
@@ -96,7 +111,6 @@
 "Snow Storm" = "スノーストーム";
 "Space" = "スペース";
 "Startup and Quit" = "起動と終了";
-"System Appearance" = "システム設定に従う";
 "That shortcut is already in use or unavailable." = "そのショートカットは使用中か、登録できません。";
 "That shortcut is reserved by macOS or Window Defaults." = "macOS または Window Defaults が予約しているショートカットです。";
 "The update has a different signing identity and could affect macOS permissions." = "アップデートの署名が異なるため、macOS の権限に影響する可能性があります。";
@@ -114,4 +128,5 @@
 "Window Size" = "ウインドウサイズ";
 "Windows arranged: %d · Unmatched: %d · Apps without windows: %d" = "配置したウインドウ: %d · 指定値と異なるウインドウ: %d · ウインドウがないアプリ: %d";
 "You’re up to date." = "最新版を使用しています。";
+"macOS Default" = "macOS のデフォルト";
 "macOS could not confirm Accessibility access for this running copy." = "macOS が現在実行中のアプリのアクセシビリティ権限を確認できませんでした。";

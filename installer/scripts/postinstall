@@ -8,6 +8,7 @@ uid="$(/usr/bin/stat -f %u /dev/console)"
 [[ "$uid" -ge 501 && "$uid" -lt 65534 && -d "$app" ]] || exit 0
 
 scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+/usr/bin/codesign --verify --strict --all-architectures "$app"
 if [[ -f "$scripts_dir/clean-install" ]]; then
     set -- -n -a "$app" --args --clean-install
 else

@@ -3,6 +3,7 @@
 "Accessibility" = "손쉬운 사용 권한";
 "Add App" = "앱 추가";
 "Add an app to set its window layout." = "앱을 추가해 창 배치를 지정하세요.";
+"Adjust with Sliders" = "슬라이더로 크기 조절";
 "Allow Accessibility access first." = "손쉬운 사용 권한을 먼저 허용해 주세요.";
 "Allowed" = "허용됨";
 "Anchors use the available area beside the menu bar and Dock." = "메뉴 막대와 Dock을 제외한 영역을 기준으로 배치합니다.";
@@ -30,6 +31,7 @@
 "Check for Updates…" = "업데이트 확인…";
 "Checking Access…" = "권한 확인 중…";
 "Checking for updates…" = "업데이트 확인 중…";
+"Choose a screen anchor to reset the custom position." = "화면 기준점을 선택하면 직접 지정한 위치가 초기화됩니다.";
 "Choose an App to Arrange" = "창을 배치할 앱 선택";
 "Choose from Applications…" = "응용 프로그램에서 선택…";
 "Command" = "Command";
@@ -43,14 +45,23 @@
 "Could not read the window size or position." = "창 크기나 위치를 읽을 수 없습니다.";
 "Could not verify the window size or position." = "창 크기나 위치를 확인할 수 없습니다.";
 "Custom Layout" = "이 앱에 직접 지정";
+"Custom Position" = "직접 지정한 위치";
 "Defaults" = "기본 설정";
 "Deselect All" = "모두 해제";
 "Downloading and verifying the update…" = "업데이트를 다운로드하고 검증하는 중…";
+"Drag the sliders or enter a number and press Return. Press Esc to close." = "슬라이더를 드래그하거나 숫자를 입력한 뒤 Return을 누르세요. Esc로 닫습니다.";
+"Drag the top handle to move and a corner to resize. Release to update the fields." = "상단 손잡이로 이동하고 모서리로 크기를 바꿉니다. 마우스를 놓으면 입력값에 반영됩니다.";
+"Drag to adjust height." = "드래그해 세로 크기를 바꿉니다.";
+"Drag to adjust width." = "드래그해 가로 크기를 바꿉니다.";
+"Edit on Display" = "화면에서 직접 편집";
+"Enter Dimensions" = "숫자로 크기 입력";
+"Enter a number and press Return. Press Esc to close." = "숫자를 입력하고 Return을 누르세요. Esc로 닫습니다.";
 "Fit the window to the available screen area." = "화면의 사용 가능 영역에 맞춰 창 크기를 조정했습니다.";
 "General" = "일반";
 "Graphite" = "그래파이트";
 "Height" = "세로";
 "Hide Display Preview" = "화면 미리보기 닫기";
+"If the switch is already on, remove that entry and add this copy again." = "토글이 이미 켜져 있다면 기존 항목을 제거하고 현재 실행 중인 앱을 다시 추가하세요.";
 "Include Command, Control, or Option in the shortcut." = "단축키에 Command, Control, Option 중 하나를 포함하세요.";
 "Install GitHub CLI and sign in to access private updates." = "비공개 업데이트를 확인하려면 GitHub CLI를 설치하고 로그인하세요.";
 "Install Update…" = "업데이트 설치…";
@@ -64,6 +75,7 @@
 "Layouts" = "창 배치";
 "Measured: %@ × %@ pt" = "실측: %@ × %@ pt";
 "Mocha" = "모카";
+"Move Preview" = "미리보기 이동 손잡이";
 "Open Accessibility Settings" = "손쉬운 사용 설정 열기";
 "Open Login Items" = "로그인 항목 열기";
 "Open a standard window in this app." = "앱에서 일반 창을 열어 주세요.";
@@ -71,6 +83,7 @@
 "Points (pt)" = "포인트 (pt)";
 "Polar Night" = "폴라 나이트";
 "Porcelain White" = "포슬린 화이트";
+"Press Esc to close the preview." = "Esc를 누르면 미리보기가 닫힙니다.";
 "Press Return to save the value." = "Return을 눌러 값을 저장합니다.";
 "Preview on Display" = "화면에서 미리보기";
 "Preview · %@ × %@ pt" = "미리보기 · %@ × %@ pt";
@@ -81,7 +94,9 @@
 "Recheck Accessibility" = "손쉬운 사용 권한 다시 확인";
 "Recheck" = "다시 확인";
 "Remove Selected App" = "선택한 앱 삭제";
+"Resize Preview" = "미리보기 크기 조절 손잡이";
 "Restore Defaults" = "초기값으로 복원";
+"Reveal Running App" = "현재 앱을 Finder에서 보기";
 "Running copy: %@" = "현재 실행 경로: %@";
 "Save Shortcut" = "단축키 저장";
 "Saved the current window layout." = "현재 창 배치를 저장했습니다.";
@@ -96,7 +111,6 @@
 "Snow Storm" = "스노 스톰";
 "Space" = "스페이스";
 "Startup and Quit" = "실행 및 종료";
-"System Appearance" = "시스템 설정 따르기";
 "That shortcut is already in use or unavailable." = "이미 사용 중이거나 등록할 수 없는 단축키입니다.";
 "That shortcut is reserved by macOS or Window Defaults." = "macOS 또는 Window Defaults에서 예약한 단축키입니다.";
 "The update has a different signing identity and could affect macOS permissions." = "업데이트의 서명 ID가 달라 macOS 권한에 영향을 줄 수 있습니다.";
@@ -114,4 +128,5 @@
 "Window Size" = "창 크기";
 "Windows arranged: %d · Unmatched: %d · Apps without windows: %d" = "배치한 창: %d · 지정값과 다른 창: %d · 열린 창이 없는 앱: %d";
 "You’re up to date." = "최신 버전을 사용 중입니다.";
+"macOS Default" = "macOS 기본";
 "macOS could not confirm Accessibility access for this running copy." = "macOS에서 현재 실행 중인 앱의 손쉬운 사용 권한을 확인하지 못했습니다.";

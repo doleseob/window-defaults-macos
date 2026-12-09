@@ -27,8 +27,13 @@ make_installer() {
     package_dir="$stage/$mode"
     mkdir -p "$package_dir/scripts"
     cp installer/scripts/{preinstall,postinstall} "$package_dir/scripts/"
-    if [[ "$mode" == clean ]]; then touch "$package_dir/scripts/clean-install"; fi
-    pkgbuild --root "$stage/payload" --component-plist installer/Components.plist \
+    cp installer/Components.plist "$package_dir/components.plist"
+    if [[ "$mode" == clean ]]; then
+        touch "$package_dir/scripts/clean-install"
+    else
+        /usr/libexec/PlistBuddy -c 'Set :0:BundleOverwriteAction update' "$package_dir/components.plist"
+    fi
+    pkgbuild --root "$stage/payload" --component-plist "$package_dir/components.plist" \
         --scripts "$package_dir/scripts" --install-location /Applications --identifier local.windowdefaults.app.pkg \
         --version "$version" "$package_dir/WindowDefaults-component.pkg"
     local product_args=(--distribution installer/Distribution.xml --package-path "$package_dir")

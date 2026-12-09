@@ -166,6 +166,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        model.flushLayoutChanges()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     }
 }

@@ -200,7 +200,16 @@ enum AccessibleWindow {
     }
 
     static func isStandard(_ element: AXUIElement) -> Bool {
-        attribute(element, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole
+        let subrole = attribute(element, kAXSubroleAttribute) as? String
+        if subrole == kAXStandardWindowSubrole { return true }
+        guard subrole == nil || subrole == kAXUnknownSubrole,
+              attribute(element, kAXRoleAttribute) as? String == kAXWindowRole,
+              attribute(element, kAXModalAttribute) as? Bool != true else { return false }
+        var canMove = DarwinBoolean(false)
+        var canResize = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(element, kAXPositionAttribute as CFString, &canMove) == .success
+            && AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &canResize) == .success
+            && canMove.boolValue && canResize.boolValue
     }
 
     static func isAvailable(_ element: AXUIElement) -> Bool {

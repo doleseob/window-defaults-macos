@@ -4,6 +4,7 @@ set -euo pipefail
 applications="${3%/}/Applications"
 legacy="$applications/창 배치.app"
 destination="$applications/Window Defaults.app"
+scripts_dir="$(cd "$(dirname "$0")" && pwd)"
 
 is_window_defaults() {
     [[ -d "$1" && ! -L "$1" ]] &&
@@ -31,6 +32,25 @@ stop_installed_app() {
 
 stop_installed_app "$destination"
 stop_installed_app "$legacy"
+
+if [[ -f "$scripts_dir/clean-install" ]] &&
+   { is_window_defaults "$destination" || is_window_defaults "$legacy"; }; then
+    if [[ "$3" != / ]]; then
+        printf '%s\n' 'Clean installation requires the startup volume.' >&2
+        exit 1
+    fi
+    uid="$(/usr/bin/stat -f %u /dev/console)"
+    if [[ "$uid" -lt 501 || "$uid" -ge 65534 ]] ||
+       ! /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" \
+            /usr/bin/tccutil reset Accessibility local.windowdefaults.app; then
+        printf '%s\n' 'Could not reset the Accessibility permission for Window Defaults. The existing app was kept.' >&2
+        exit 1
+    fi
+    for bundle in "$destination" "$legacy"; do
+        if is_window_defaults "$bundle"; then /bin/rm -rf -- "$bundle"; fi
+    done
+    exit 0
+fi
 
 if is_window_defaults "$legacy" && [[ ! -e "$destination" && ! -L "$destination" ]]; then
     /bin/mv "$legacy" "$destination"

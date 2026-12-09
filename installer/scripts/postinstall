@@ -7,6 +7,12 @@ app="/Applications/Window Defaults.app"
 uid="$(/usr/bin/stat -f %u /dev/console)"
 [[ "$uid" -ge 501 && "$uid" -lt 65534 && -d "$app" ]] || exit 0
 
-if ! /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" /usr/bin/open -a "$app"; then
+scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+if [[ -f "$scripts_dir/clean-install" ]]; then
+    set -- -n -a "$app" --args --clean-install
+else
+    set -- -n -a "$app"
+fi
+if ! /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" /usr/bin/open "$@"; then
     printf '%s\n' 'Window Defaults was installed. Open it from Applications to start it.' >&2
 fi

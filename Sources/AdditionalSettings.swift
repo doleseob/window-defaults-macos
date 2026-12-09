@@ -7,13 +7,10 @@ struct UpdateSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Window Defaults \(UpdateChecker.version) · by.nerka")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Spacer()
                 Toggle(language.text("Check for Updates at Launch"), isOn: Binding(
                     get: { updater.checkAtLaunch }, set: { updater.setCheckAtLaunch($0) }
                 ))
+                Spacer()
                 Button(language.text("Check for Updates…")) { updater.check() }.disabled(updater.busy)
             }
             switch updater.state {
@@ -37,43 +34,6 @@ struct UpdateSettings: View {
                 Text(language.text(message)).foregroundStyle(.secondary)
             }
         }
-    }
-}
-
-struct BatchAppPicker: View {
-    @ObservedObject var model: WindowRules
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(model.language.text("Apply to Selected Apps…")).font(.headline)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.rules) { rule in
-                        Toggle(rule.name, isOn: Binding(
-                            get: { model.batchSelection.contains(rule.id) },
-                            set: { selected in
-                                if selected { model.batchSelection.insert(rule.id) }
-                                else { model.batchSelection.remove(rule.id) }
-                            }
-                        ))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack {
-                Spacer()
-                Button(model.language.text("Cancel")) { model.selectAppsForBatch = false }
-                    .keyboardShortcut(.cancelAction)
-                Button(model.language.text("Apply")) {
-                    model.selectAppsForBatch = false
-                    model.applyToApps(model.batchSelection)
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.batchSelection.isEmpty || !model.hasPermission)
-            }
-        }
-        .padding(18)
-        .frame(width: 340, height: 320)
     }
 }
 

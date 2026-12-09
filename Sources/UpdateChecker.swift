@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CryptoKit
+import Security
 
 struct ReleaseVersion: Comparable {
     private let components: [Int]
@@ -44,7 +45,7 @@ struct UpdateRelease: Decodable {
 }
 
 enum UpdateError: Error {
-    case missingCLI, requestFailed, invalidRelease, checksumMismatch, cannotOpenInstaller
+    case missingCLI, requestFailed, invalidRelease, checksumMismatch, cannotOpenInstaller, incompatibleSignature
 
     var message: String {
         switch self {
@@ -53,6 +54,7 @@ enum UpdateError: Error {
         case .invalidRelease: "The update has no verifiable installer."
         case .checksumMismatch: "Installer verification failed."
         case .cannotOpenInstaller: "Could not open macOS Installer."
+        case .incompatibleSignature: "The update has a different signing identity and could affect macOS permissions."
         }
     }
 }
@@ -114,7 +116,14 @@ final class UpdateChecker: ObservableObject {
         Task {
             do {
                 let url = try await Task.detached(priority: .utility) {
-                    try Self.download(release: release, asset: asset)
+                    let url = try Self.download(release: release, asset: asset)
+                    do {
+                        try Self.verifySigningContinuity(for: url, currentApp: Bundle.main.bundleURL)
+                        return url
+                    } catch {
+                        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                        throw error
+                    }
                 }.value
                 guard NSWorkspace.shared.open(url) else {
                     try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
@@ -158,6 +167,38 @@ final class UpdateChecker: ObservableObject {
         var hash = SHA256()
         while let data = try file.read(upToCount: 64 * 1024), !data.isEmpty { hash.update(data: data) }
         return "sha256:" + hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    nonisolated static func verifySigningContinuity(for installer: URL, currentApp: URL) throws {
+        var current: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(currentApp as CFURL, [], &current) == errSecSuccess, let current else {
+            throw UpdateError.incompatibleSignature
+        }
+        var signingInfo: CFDictionary?
+        guard SecCodeCopySigningInformation(current, SecCSFlags(rawValue: kSecCSSigningInformation), &signingInfo) == errSecSuccess,
+              let values = signingInfo as? [String: Any] else { throw UpdateError.incompatibleSignature }
+        guard values[kSecCodeInfoTeamIdentifier as String] != nil else { return }
+
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(current, [], &requirement) == errSecSuccess, let requirement else {
+            throw UpdateError.incompatibleSignature
+        }
+        let expanded = installer.deletingLastPathComponent().appendingPathComponent("expanded", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: expanded) }
+        let unpack = Process()
+        unpack.executableURL = URL(fileURLWithPath: "/usr/sbin/pkgutil")
+        unpack.arguments = ["--expand-full", installer.path, expanded.path]
+        unpack.standardOutput = FileHandle.nullDevice
+        unpack.standardError = FileHandle.nullDevice
+        try unpack.run()
+        unpack.waitUntilExit()
+        guard unpack.terminationStatus == 0 else { throw UpdateError.incompatibleSignature }
+        let candidate = expanded.appendingPathComponent("WindowDefaults-component.pkg/Payload/Window Defaults.app")
+        var replacement: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(candidate as CFURL, [], &replacement) == errSecSuccess, let replacement,
+              SecStaticCodeCheckValidity(replacement, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), requirement) == errSecSuccess else {
+            throw UpdateError.incompatibleSignature
+        }
     }
 
     private nonisolated static func runGitHub(_ args: [String], timeout: Double) throws -> Data {

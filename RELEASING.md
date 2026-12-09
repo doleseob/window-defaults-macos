@@ -6,7 +6,7 @@
 
 ## 설치 패키지 빌드
 
-`./test.sh`로 포인트 크기, 아홉 기준점, 이전 설정 호환성 및 업데이트 릴리스 선택을 확인한다. `./package.sh`는 Apple Silicon과 Intel을 포함하는 유니버설 앱, macOS 13 이상에서 `/Applications`에 설치하는 `.pkg`, SHA-256 검증 파일을 생성한다. 패키지 식별자와 앱 번들 식별자를 유지해 기존 앱별 설정을 계속 사용한다. 현재 설치기는 기존 `/Applications/창 배치.app`을 같은 번들 식별자로 확인한 후, 이름이 바뀐 `/Applications/Window Defaults.app` 위치에 이어서 설치한다. 최초 공개 서명 이후에는 동일 팀의 서명 정체성을 유지하고, 업그레이드 후 손쉬운 사용 권한과 로그인 항목이 유지되는지 실기기에서 확인한다.
+`./test.sh`로 포인트 크기, 아홉 기준점, 이전 설정 호환성 및 업데이트 릴리스 선택을 확인한다. `./package.sh`는 Apple Silicon과 Intel을 포함하는 유니버설 앱, macOS 13 이상에서 `/Applications`에 설치하는 `.pkg`, SHA-256 검증 파일을 생성한다. 패키지 식별자와 앱 번들 식별자를 유지해 기존 앱별 설정을 계속 사용한다. 현재 설치기는 기존 `/Applications/창 배치.app`을 같은 번들 식별자로 확인한 후, 이름이 바뀐 `/Applications/Window Defaults.app` 위치에 이어서 설치한다. 앱 내 업데이트는 같은 번들 식별자로 덮어쓰는 기본 패키지를 사용한다. 수동 클린 설치용 `-Clean.pkg`는 대상을 확인하고 현재 사용자의 이 앱 손쉬운 사용 권한만 초기화한 뒤 교체한다. 권한의 연속성을 위해 같은 코드 서명 요구 사항을 유지해야 한다. 0.4.0 비공개 빌드부터 같은 Apple Development ID를 `WINDOW_DEFAULTS_APP_IDENTITY`에 지정하고 `WINDOW_DEFAULTS_DEVELOPMENT_SIGNING=1`로 빌드한다. 이전 임시 서명 버전에서 넘어갈 때 권한 재승인이 필요할 수 있다. 앱 내 업데이트는 서명된 앱의 현재 지정 요건으로 새 앱의 서명을 검증한다. Apple Development 빌드에서 공개 Developer ID 빌드로 전환할 때는 새 서명 승인과 권한 승계를 실기기에서 확인한다.
 
 ## 외부 배포 계획
 

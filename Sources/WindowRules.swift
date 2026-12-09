@@ -25,18 +25,36 @@ final class WindowRules: ObservableObject {
     @Published private(set) var defaultLayout: WindowLayout
     @Published private(set) var language: AppLanguage
     @Published private(set) var showSettingsAtLaunch: Bool
+    @Published private(set) var confirmQuit: Bool
+    @Published var showsGeneralSettings = false
     @Published private(set) var batchResult: BatchApplication?
-    @Published var selectAppsForBatch = false
-    @Published var batchSelection: Set<String> = []
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var loginMessage: String?
-    @Published var selection: String?
+    @Published var selection: Set<String> = []
 
     private struct ProcessWindows {
         let bundleID: String
         let app: AXUIElement
+        let observer: WindowObserver
         var known: [AXUIElement] = []
+        var pending: [PendingWindow] = []
         var seedExistingWindows: Bool
+
+        mutating func finish(_ window: AXUIElement) {
+            pending.removeAll { CFEqual($0.element, window) }
+            if !known.contains(where: { CFEqual($0, window) }) { known.append(window) }
+        }
+
+        mutating func discover(_ window: AXUIElement, at time: TimeInterval) {
+            guard !known.contains(where: { CFEqual($0, window) }),
+                  !pending.contains(where: { CFEqual($0.element, window) }) else { return }
+            pending.append(PendingWindow(element: window, readiness: WindowReadiness(at: time)))
+        }
+    }
+
+    private struct PendingWindow {
+        let element: AXUIElement
+        var readiness: WindowReadiness
     }
 
     private let workspace = NSWorkspace.shared
@@ -60,7 +78,7 @@ final class WindowRules: ObservableObject {
         language = defaults.string(forKey: "appLanguage").flatMap(AppLanguage.init(rawValue:)) ?? .english
         showSettingsAtLaunch = defaults.object(forKey: "showSettingsAtLaunch") == nil
             || defaults.bool(forKey: "showSettingsAtLaunch")
-        selection = ""
+        confirmQuit = defaults.object(forKey: "confirmQuit") == nil || defaults.bool(forKey: "confirmQuit")
         if !defaults.bool(forKey: "didMigratePointLayouts") {
             if let savedRules, let data = try? JSONEncoder().encode(savedRules) {
                 defaults.set(data, forKey: "windowRules")
@@ -71,7 +89,7 @@ final class WindowRules: ObservableObject {
             defaults.set(true, forKey: "didMigratePointLayouts")
         }
         watch(seedExistingWindows: true)
-        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.33, repeats: true) { [weak self] _ in
             self?.watch()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -105,6 +123,11 @@ final class WindowRules: ObservableObject {
     func setShowSettingsAtLaunch(_ value: Bool) {
         showSettingsAtLaunch = value
         defaults.set(value, forKey: "showSettingsAtLaunch")
+    }
+
+    func setConfirmQuit(_ value: Bool) {
+        confirmQuit = value
+        defaults.set(value, forKey: "confirmQuit")
     }
 
     func setLaunchAtLogin(_ value: Bool) {
@@ -168,6 +191,7 @@ final class WindowRules: ObservableObject {
 
     func remove(_ id: String) {
         rules.removeAll { $0.id == id }
+        selection.remove(id)
         clearResult(id)
         processes = processes.filter { $0.value.bundleID != id }
         persist()
@@ -191,12 +215,8 @@ final class WindowRules: ObservableObject {
     func applyNow(_ id: String) {
         guard let rule = rules.first(where: { $0.id == id }),
               let window = openWindow(for: id) else { return }
+        finishPending(window)
         apply(rule, to: window)
-    }
-
-    func chooseBatchApps() {
-        batchSelection = Set(selection.flatMap { $0.isEmpty ? nil : [$0] } ?? [])
-        selectAppsForBatch = true
     }
 
     func applyToApps(_ ids: Set<String>) {
@@ -213,6 +233,7 @@ final class WindowRules: ObservableObject {
                 result.appsWithoutWindows += 1
             }
             for window in windows {
+                finishPending(window)
                 if apply(rule, to: window) { result.applied += 1 }
                 else { result.unmatched += 1 }
             }
@@ -220,19 +241,21 @@ final class WindowRules: ObservableObject {
         batchResult = result
     }
 
+    private func finishPending(_ window: AXUIElement) {
+        var pid: pid_t = 0
+        if AXUIElementGetPid(window, &pid) == .success { processes[pid]?.finish(window) }
+    }
+
     func applyToFocusedWindow() {
         guard AXIsProcessTrusted(), let app = workspace.frontmostApplication,
-              let rule = rules.first(where: { $0.id == app.bundleIdentifier }),
+              let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
               let window = AccessibleWindow.focusedWindow(of: accessibilityApp(app)) else { return }
-        let pid = app.processIdentifier
-        var process = processes[pid] ?? ProcessWindows(
-            bundleID: rule.id, app: accessibilityApp(app), seedExistingWindows: false
-        )
-        if !process.known.contains(where: { CFEqual($0, window) }) {
-            process.known.append(window)
-            if enabled { processes[pid] = process }
+        if let rule = rules.first(where: { $0.id == id }) {
+            processes[app.processIdentifier]?.finish(window)
+            apply(rule, to: window)
+        } else {
+            apply(WindowRule(id: id, name: app.localizedName ?? id), to: window, report: false)
         }
-        apply(rule, to: window)
     }
 
     private func persist() {
@@ -276,39 +299,80 @@ final class WindowRules: ObservableObject {
         let running = workspace.runningApplications.filter { $0.bundleIdentifier.flatMap { ruleByID[$0] } != nil }
         let activePIDs = Set(running.map(\.processIdentifier))
         processes = processes.filter { activePIDs.contains($0.key) }
+        let now = ProcessInfo.processInfo.systemUptime
         for application in running {
             guard let id = application.bundleIdentifier, let rule = ruleByID[id] else { continue }
             let pid = application.processIdentifier
-            var process = processes[pid] ?? ProcessWindows(
-                bundleID: id, app: accessibilityApp(application),
-                seedExistingWindows: seedExistingWindows || permissionJustGranted
-            )
+            var process = processes[pid] ?? observe(application, id: id, seedExisting: seedExistingWindows || permissionJustGranted)
             defer { processes[pid] = process }
-            guard !application.isHidden, let windows = AccessibleWindow.windows(of: process.app) else { continue }
+            guard !application.isHidden else { continue }
+            let windows = AccessibleWindow.windows(of: process.app)
+            let focused = AccessibleWindow.focusedWindow(of: process.app)
             if process.seedExistingWindows {
+                guard let windows else { continue }
                 process.known = windows
+                if let focused { process.finish(focused) }
                 process.seedExistingWindows = false
                 continue
             }
             process.known.removeAll { known in
-                !windows.contains(where: { CFEqual($0, known) }) && AccessibleWindow.isDestroyed(known)
+                windows.map { listed in !listed.contains(where: { CFEqual($0, known) }) } == true
+                    && AccessibleWindow.isDestroyed(known)
             }
-            for window in windows where !process.known.contains(where: { CFEqual($0, window) }) {
-                guard AccessibleWindow.isStandard(window), AccessibleWindow.frame(of: window) != nil else { continue }
-                process.known.append(window)
-                if AccessibleWindow.isAvailable(window) { apply(rule, to: window) }
-            }
+            for window in windows ?? [] { process.discover(window, at: now) }
+            if let focused { process.discover(focused, at: now) }
+            settlePending(&process, rule: rule, at: now)
         }
     }
 
+    private func observe(_ running: NSRunningApplication, id: String, seedExisting: Bool) -> ProcessWindows {
+        let app = accessibilityApp(running)
+        let pid = running.processIdentifier
+        let observer = WindowObserver(pid: pid, app: app) { [weak self] created in
+            guard let self, var process = self.processes[pid] else { return }
+            if let created, !process.seedExistingWindows {
+                process.discover(created, at: ProcessInfo.processInfo.systemUptime)
+                self.processes[pid] = process
+            }
+            self.watch()
+        }
+        return ProcessWindows(bundleID: id, app: app, observer: observer, seedExistingWindows: seedExisting)
+    }
+
+    private func settlePending(_ process: inout ProcessWindows, rule: WindowRule, at time: TimeInterval) {
+        var finished: [AXUIElement] = []
+        for index in process.pending.indices {
+            let window = process.pending[index].element
+            if AccessibleWindow.isDestroyed(window) {
+                finished.append(window)
+                continue
+            }
+            let frame = AccessibleWindow.isStandard(window) && AccessibleWindow.isAvailable(window)
+                ? AccessibleWindow.frame(of: window) : nil
+            switch process.pending[index].readiness.next(frame: frame, at: time) {
+            case .wait:
+                continue
+            case .finish:
+                finished.append(window)
+            case .apply:
+                guard let frame else { continue }
+                let applied = apply(rule, to: window)
+                if process.pending[index].readiness.attempted(from: frame, at: time, changed: applied) {
+                    finished.append(window)
+                }
+            }
+        }
+        for window in finished { process.finish(window) }
+    }
+
     @discardableResult
-    private func apply(_ rule: WindowRule, to window: AXUIElement) -> Bool {
-        clearResult(rule.id)
+    private func apply(_ rule: WindowRule, to window: AXUIElement, report: Bool = true) -> Bool {
+        if report { clearResult(rule.id) }
         let displays = Display.all
         guard let current = AccessibleWindow.frame(of: window),
               let display = rule.placement.flatMap({ placement in displays.first { $0.id == placement.displayID } })
                 ?? Display.containing(current, in: displays) else {
-            messages[rule.id] = "Could not read the window size or position."
+            if report { messages[rule.id] = "Could not read the window size or position." }
             return false
         }
         let layout = rule.layout ?? defaultLayout
@@ -316,11 +380,13 @@ final class WindowRules: ObservableObject {
             ?? layout.requestedSize(on: display)
         let target = rule.placement?.frame(on: display) ?? layout.frame(on: display)
         guard let actual = AccessibleWindow.apply(target, to: window) else {
-            messages[rule.id] = "Could not verify the window size or position."
+            if report { messages[rule.id] = "Could not verify the window size or position." }
             return false
         }
+        let matches = AccessibleWindow.matches(target, actual)
+        guard report else { return matches }
         measurements[rule.id] = WindowMeasurement(size: actual.size)
-        if !AccessibleWindow.matches(target, actual) {
+        if !matches {
             messages[rule.id] = "This window did not match the requested size or position."
             return false
         } else if requested.width > display.visible.width || requested.height > display.visible.height {

@@ -74,7 +74,29 @@ enum PlacementTests {
         let stored = try JSONDecoder().decode(WindowRule.self, from: persisted)
         precondition(stored.layout?.pointWidth == 700 && stored.layout?.pointHeight == 425)
         try testReleaseSelection()
-        print("Point sizing, legacy migration, anchors and verified release selection passed.")
+        testWindowReadiness()
+        print("Point sizing, legacy migration, anchors, release selection and delayed window readiness passed.")
+    }
+
+    private static func testWindowReadiness() {
+        let original = CGRect(x: 20, y: 20, width: 640, height: 480)
+        let placed = CGRect(x: 400, y: 200, width: 800, height: 600)
+        var pending = WindowReadiness(at: 0)
+        precondition(pending.next(frame: nil, at: 0.2) == .wait)
+        precondition(pending.next(frame: original, at: 0.4) == .wait)
+        precondition(pending.next(frame: original, at: 0.7) == .apply)
+        precondition(!pending.attempted(from: original, at: 0.7, changed: false))
+        precondition(pending.next(frame: original, at: 0.9) == .wait)
+        precondition(pending.next(frame: original, at: 1.1) == .apply)
+        precondition(!pending.attempted(from: original, at: 1.1, changed: true))
+        var manuallyMoved = pending
+        precondition(manuallyMoved.next(frame: placed.offsetBy(dx: 14, dy: 0), at: 1.5) == .finish)
+        precondition(pending.next(frame: original, at: 1.5) == .apply)
+        precondition(pending.attempted(from: original, at: 1.5, changed: true))
+
+        var unavailable = WindowReadiness(at: 0)
+        precondition(unavailable.next(frame: nil, at: 0.4) == .wait)
+        precondition(unavailable.next(frame: nil, at: 5.1) == .finish)
     }
 
     private static func testReleaseSelection() throws {

@@ -31,7 +31,9 @@ done
 xcrun lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/WindowDefaults"
 
 if [[ -n ${WINDOW_DEFAULTS_APP_IDENTITY:-} ]]; then
-    codesign --force --options runtime --timestamp --sign "$WINDOW_DEFAULTS_APP_IDENTITY" "$app"
+    timestamp=--timestamp
+    if [[ ${WINDOW_DEFAULTS_DEVELOPMENT_SIGNING:-0} == 1 ]]; then timestamp=--timestamp=none; fi
+    codesign --force --options runtime "$timestamp" --sign "$WINDOW_DEFAULTS_APP_IDENTITY" "$app"
 else
     codesign --force --sign - "$app"
 fi

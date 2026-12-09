@@ -120,8 +120,8 @@ struct WindowLayout: Codable, Equatable {
     func frame(on display: Display, minimum: CGSize = .zero) -> CGRect {
         let size = requestedSize(on: display)
         let alignment = customAlignment ?? anchor.alignment
-        let width = min(max(size.width, minimum.width), display.visible.width)
-        let height = min(max(size.height, minimum.height), display.visible.height)
+        let width = min(max(1, size.width, minimum.width), display.visible.width)
+        let height = min(max(1, size.height, minimum.height), display.visible.height)
         return display.fit(CGRect(
             x: display.visible.minX + (display.visible.width - width) * alignment.x,
             y: display.visible.minY + (display.visible.height - height) * alignment.y,
@@ -129,8 +129,22 @@ struct WindowLayout: Codable, Equatable {
         ))
     }
 
+    mutating func convertSize(to mode: SizeMode, on display: Display, minimum: CGSize = .zero) {
+        guard sizeMode != mode, display.bounds.width > 0, display.bounds.height > 0 else { return }
+        let size = frame(on: display, minimum: minimum).size
+        switch mode {
+        case .points:
+            pointWidth = Double(size.width)
+            pointHeight = Double(size.height)
+        case .proportional:
+            widthPercent = Double(size.width / display.bounds.width * 100)
+            heightPercent = Double(size.height / display.bounds.height * 100)
+        }
+        sizeMode = mode
+    }
+
     private static func validPercent(_ value: Double, fallback: Double) -> Double {
-        value.isFinite ? min(100, max(1, (value * 10).rounded() / 10)) : fallback
+        value.isFinite ? min(100, max(0.01, value)) : fallback
     }
 }
 

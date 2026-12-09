@@ -25,10 +25,11 @@ enum PlacementTests {
         precondition(percentLayout.frame(on: external) == CGRect(x: -1920, y: -96, width: 1152, height: 540))
         percentLayout.widthPercent = 200
         percentLayout.heightPercent = -30
-        precondition(percentLayout.widthPercent == 100 && percentLayout.heightPercent == 1)
+        precondition(percentLayout.widthPercent == 100 && percentLayout.heightPercent == 0.01)
         let encoded = try JSONEncoder().encode(percentLayout)
         let decoded = try JSONDecoder().decode(WindowLayout.self, from: encoded)
-        precondition(decoded.widthPercent == 100 && decoded.heightPercent == 1)
+        precondition(decoded.widthPercent == 100 && decoded.heightPercent == 0.01)
+        precondition(decoded.frame(on: retina).height == 1)
 
         let measured = WindowMeasurement(size: CGSize(width: 800.5, height: 450))
         precondition(measured.description(in: .english) == "Measured: 800.5 × 450 pt")
@@ -79,7 +80,54 @@ enum PlacementTests {
         testSettingsLayout()
         try testStoredPreviewPosition()
         try testDiagnostics()
-        print("Placement, permission rechecks, settings-window defaults, saved preview positions, bounded diagnostics and release selection passed.")
+        testUnitConversion()
+        testLaunchGuide()
+        print("Placement, unit conversion, preview labels, launch guides, diagnostics and release selection passed.")
+    }
+
+    private static func testUnitConversion() {
+        let display = Display(id: "wide", bounds: CGRect(x: 0, y: 0, width: 2560, height: 1440),
+                              visible: CGRect(x: 0, y: 24, width: 2560, height: 1368), scale: 2)
+        var layout = WindowLayout.settingsDefault
+        let expected = layout.frame(on: display)
+        precondition(layout.previewLabel(in: .english) == "Preview · 60 × 60%")
+        layout.convertSize(to: .points, on: display)
+        precondition(layout.pointWidth == 1536 && layout.pointHeight == 864)
+        precondition(layout.previewLabel(in: .english) == "Preview · 1,536 × 864 pt")
+        precondition(layout.frame(on: display) == expected)
+        layout.pointWidth = 601.5
+        layout.pointHeight = 419
+        let edited = layout.frame(on: display)
+        layout.convertSize(to: .proportional, on: display)
+        precondition(abs(layout.widthPercent - (601.5 / 2560 * 100)) < 0.0001)
+        precondition(layout.frame(on: display) == edited)
+        layout.convertSize(to: .points, on: display)
+        precondition(layout.frame(on: display) == edited)
+
+        let minimum = CGSize(width: 620, height: 448)
+        layout.pointWidth = 1
+        layout.pointHeight = 1
+        let minimumFrame = layout.frame(on: display, minimum: minimum)
+        layout.convertSize(to: .proportional, on: display, minimum: minimum)
+        precondition(layout.frame(on: display, minimum: minimum) == minimumFrame)
+    }
+
+    private static func testLaunchGuide() {
+        let version = "0.8.0"
+        precondition(LaunchGuide.pending(version: version, acknowledged: nil, hasPreviousInstall: false,
+                                         arguments: [])?.kind == .welcome)
+        precondition(LaunchGuide.pending(version: version, acknowledged: nil, hasPreviousInstall: true,
+                                         arguments: [])?.kind == .update)
+        precondition(LaunchGuide.pending(version: version, acknowledged: nil, hasPreviousInstall: false,
+                                         arguments: ["--updated-install"])?.kind == .update)
+        precondition(LaunchGuide.pending(version: version, acknowledged: "0.7.0", hasPreviousInstall: true,
+                                         arguments: ["--clean-install"])?.kind == .welcome)
+        precondition(LaunchGuide.pending(version: version, acknowledged: version, hasPreviousInstall: true,
+                                         arguments: []) == nil)
+        precondition(LaunchGuide.pending(version: version, acknowledged: version, hasPreviousInstall: true,
+                                         arguments: [], saved: "0.8.0:welcome")?.kind == .welcome)
+        precondition(LaunchGuide.pending(version: version, acknowledged: "0.7.0", hasPreviousInstall: true,
+                                         arguments: [], saved: "0.7.0:welcome")?.kind == .update)
     }
 
     private static func testStoredPreviewPosition() throws {

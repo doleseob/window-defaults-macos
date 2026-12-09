@@ -1,0 +1,7 @@
+{
+  "0.8.0": [
+    "The preview keeps the size inputs clear and shows a larger Esc hint in the center.",
+    "The preview shows the selected unit. Switching between percentages and points keeps the current window size.",
+    "New installations show a short optional tutorial. Updates show the changes for the installed version."
+  ]
+}

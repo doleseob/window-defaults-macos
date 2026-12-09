@@ -6,7 +6,7 @@ Window Defaults is a menu bar utility that gives selected apps a default window 
 
 ## Install and set up
 
-1. Open `WindowDefaults-0.7.0-Clean.pkg`, and finish installation. **Window Defaults** opens automatically in the signed-in desktop. To build the installer from source, install Xcode or Command Line Tools and run `./package.sh`. The installer is written to `build/dist/`.
+1. Open `WindowDefaults-0.8.0-Clean.pkg`, and finish installation. **Window Defaults** opens automatically in the signed-in desktop. To build the installer from source, install Xcode or Command Line Tools and run `./package.sh`. The installer is written to `build/dist/`.
 2. Open settings from the window icon in the menu bar. Enable **Window Defaults** under **System Settings → Privacy & Security → Accessibility**.
 3. Use **Add App** to choose target apps. Edit the shared layout in **Defaults**, or pick a custom layout for each app.
 4. Settings open at launch by default. Turn this off under **Show Settings at Launch**. Choose English, Korean or Japanese under **Language**. English is the default.
@@ -27,7 +27,7 @@ The `-Clean.pkg` resets Window Defaults’ Accessibility approval before replaci
 ## Settings window, display previews, and themes
 
 - The Settings window has its own default layout, centered at 60% of the display width and height. Focus it and press your existing layout shortcut, or use **Apply Now**. The app can arrange its own Settings window directly. Disable **Apply Settings Window Layout at Launch** to restore the last saved frame.
-- **Preview on Display** shows a shaded, click-through preview. Use the width and height fields and screen anchors to change the layout. Press Return to commit typed values and Esc to close the preview.
+- **Preview on Display** shows a shaded, click-through preview with the chosen unit. Switching between percentages and points converts the current size on the target display. Use the width and height fields and screen anchors to change the layout. Press Return to commit typed values and Esc to close the preview.
 - Under **General → Appearance**, choose macOS Default, Lavender, Porcelain White, Latte, Snow Storm, Gruvbox Light, Solarized Light, Rosé Pine Dawn, Graphite, Mocha, Polar Night, or Rosé Pine Moon. [Catppuccin](https://catppuccin.com/palette/) · [Nord](https://www.nordtheme.com/docs/colors-and-palettes/) · [Gruvbox](https://github.com/morhetz/gruvbox-contrib/blob/master/color.table) · [Solarized](https://ethanschoonover.com/solarized/) · [Rosé Pine](https://rosepinetheme.com/palette/)
 
 Use **General → Accessibility → Recheck** to query macOS for the running app’s current approval. Settings displays the path of the running copy if access is unconfirmed.
@@ -35,3 +35,5 @@ Use **General → Accessibility → Recheck** to query macOS for the running app
 The standard 0.6.0 package updates files in the existing app bundle in place. Use the clean package for first-time installation. If access remains unconfirmed, **Reveal Running App** identifies the copy to add in System Settings.
 
 Use **General → View Diagnostics** to inspect errors and Accessibility status changes. The app log holds up to 120 recent events within 64 KiB. Up to five recent macOS crash reports are listed and can be opened in Console.
+
+The first launch after a fresh installation shows a short, skippable tutorial. The first launch after an update shows the changes for that version. Reopen them with **General → What’s New**.

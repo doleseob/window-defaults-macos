@@ -34,6 +34,7 @@ final class WindowRules: ObservableObject {
     @Published private(set) var showSettingsAtLaunch: Bool
     @Published private(set) var confirmQuit: Bool
     @Published var settingsPage: SettingsPage = .layouts
+    @Published private(set) var launchGuide: LaunchGuide?
     @Published private(set) var batchResult: BatchApplication?
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var loginMessage: String?
@@ -75,9 +76,15 @@ final class WindowRules: ObservableObject {
     private var pendingLayoutPreferences: Set<LayoutPreference> = []
     private var layoutSave: DispatchWorkItem?
 
-    init(defaults: UserDefaults = .standard, permissionCheck: @escaping () -> Bool = { AXIsProcessTrustedWithOptions(nil) }) {
+    init(defaults: UserDefaults = .standard, version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+         arguments: [String] = CommandLine.arguments, permissionCheck: @escaping () -> Bool = { AXIsProcessTrustedWithOptions(nil) }) {
         self.defaults = defaults
         self.permissionCheck = permissionCheck
+        let pendingGuide = LaunchGuide.pending(version: version, acknowledged: defaults.string(forKey: "acknowledgedLaunchGuideVersion"),
+                                               hasPreviousInstall: defaults.bool(forKey: "didMigratePointLayouts"), arguments: arguments,
+                                               saved: defaults.string(forKey: "pendingLaunchGuide"))
+        launchGuide = pendingGuide
+        defaults.set(pendingGuide?.id, forKey: "pendingLaunchGuide")
         let decoder = JSONDecoder()
         decoder.userInfo[WindowLayout.previousDisplayScale] = Double(NSScreen.screens.first?.backingScaleFactor ?? 1)
         let savedRules = defaults.data(forKey: "windowRules").flatMap {
@@ -135,6 +142,18 @@ final class WindowRules: ObservableObject {
     }
 
     func refreshAccessibility() { watch() }
+
+    func dismissLaunchGuide() {
+        guard let guide = launchGuide else { return }
+        defaults.set(guide.version, forKey: "acknowledgedLaunchGuideVersion")
+        defaults.removeObject(forKey: "pendingLaunchGuide")
+        launchGuide = nil
+    }
+
+    func showReleaseNotes() {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return }
+        launchGuide = LaunchGuide(version: version, kind: .update)
+    }
 
     func previewDisplay(for appID: String?, from settingsFrame: CGRect?) -> Display? {
         let displays = Display.all

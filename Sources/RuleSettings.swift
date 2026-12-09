@@ -32,7 +32,24 @@ struct RuleSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()
         }
-        .sheet(isPresented: $diagnostics.shown) { DiagnosticsView(language: model.language) }
+        .sheet(item: presentedSheet) { sheet in
+            switch sheet {
+            case .diagnostics: DiagnosticsView(language: model.language)
+            case let .guide(guide):
+                LaunchGuideView(guide: guide, language: model.language, palette: palette) { model.dismissLaunchGuide() }
+            }
+        }
+    }
+
+    private var presentedSheet: Binding<SettingsSheet?> {
+        Binding(get: {
+            if let guide = model.launchGuide { return .guide(guide) }
+            return diagnostics.shown ? .diagnostics : nil
+        }, set: { sheet in
+            guard sheet == nil else { return }
+            model.dismissLaunchGuide()
+            diagnostics.shown = false
+        })
     }
 
     private var header: some View {
@@ -288,6 +305,7 @@ struct RuleSettings: View {
             UpdateSettings(updater: updater, language: model.language, controlTint: palette.control)
             Divider()
             Button(tr("View Diagnostics…")) { diagnostics.shown = true }
+            Button(tr("What’s New…")) { model.showReleaseNotes() }
         }
     }
 
@@ -389,4 +407,15 @@ struct RuleSettings: View {
 
 private final class DiagnosticsPresentation: ObservableObject {
     @Published var shown = false
+}
+
+private enum SettingsSheet: Identifiable {
+    case diagnostics, guide(LaunchGuide)
+
+    var id: String {
+        switch self {
+        case .diagnostics: "diagnostics"
+        case let .guide(guide): guide.id
+        }
+    }
 }

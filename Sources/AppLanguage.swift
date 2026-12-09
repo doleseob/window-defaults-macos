@@ -32,6 +32,18 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     })
 }
 
+extension WindowLayout {
+    func previewLabel(in language: AppLanguage) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).locale(language.locale)
+        switch sizeMode {
+        case .proportional:
+            return language.format("Preview · %@ × %@%%", format.format(widthPercent), format.format(heightPercent))
+        case .points:
+            return language.format("Preview · %@ × %@ pt", format.format(pointWidth), format.format(pointHeight))
+        }
+    }
+}
+
 struct WindowMeasurement {
     let size: CGSize
 

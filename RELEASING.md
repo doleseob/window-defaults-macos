@@ -23,3 +23,7 @@ WINDOW_DEFAULTS_NOTARY_PROFILE='window-defaults' \
 ```
 
 공증 프로필을 지정하면 스크립트가 공증을 요청하고 승인 티켓을 설치 파일에 첨부한다. 로컬 기본 빌드는 앱에 임시 서명을 하고 설치 파일은 Developer ID 서명과 공증 없이 생성한다. [Apple Developer ID 및 공증 안내](https://developer.apple.com/developer-id/)
+
+## 변경 사항 안내
+
+버전을 올릴 때 `Resources/ReleaseNotes.json`에 새 버전의 변경 사항을 추가하고 한국어와 일본어 문자열도 함께 업데이트한다. 비공개 GitHub 릴리스 본문에도 한국어·영어·일본어 변경 내역을 넣는다. 일반 패키지는 업데이트 안내를, 클린 설치 패키지는 건너뛸 수 있는 첫 실행 튜토리얼을 표시한다.

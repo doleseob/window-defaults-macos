@@ -48,7 +48,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Window Defaults")
         }
         if updater.checkAtLaunch { updater.check() }
-        if model.showSettingsAtLaunch {
+        if model.showSettingsAtLaunch || model.launchGuide != nil {
             DispatchQueue.main.async { [weak self] in self?.showSettings() }
         }
     }

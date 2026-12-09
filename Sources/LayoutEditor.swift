@@ -12,14 +12,21 @@ struct LayoutEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker(tr("Window Size"), selection: $layout.sizeMode) {
+            Picker(tr("Window Size"), selection: Binding(
+                get: { layout.sizeMode },
+                set: { mode in
+                    guard let display = targetDisplay() else { return }
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    layout.convertSize(to: mode, on: display, minimum: minimum)
+                }
+            )) {
                 Text(tr("Screen Percentage")).tag(WindowLayout.SizeMode.proportional)
                 Text(tr("Points (pt)")).tag(WindowLayout.SizeMode.points)
             }
             .fixedSize()
             Text(tr("Enter Dimensions")).font(SettingsTypeface.font(model.language, size: 13, strong: true))
             if layout.sizeMode == .proportional {
-                dimensions("%", width: $layout.widthPercent, height: $layout.heightPercent, decimals: 1)
+                dimensions("%", width: $layout.widthPercent, height: $layout.heightPercent, decimals: 2)
             } else {
                 dimensions("pt", width: $layout.pointWidth, height: $layout.pointHeight, decimals: 2)
             }
@@ -100,25 +107,22 @@ struct LayoutEditor: View {
     }
 
     private func showPreview() {
-        if overlay.targetDisplay == nil {
-            overlay.targetDisplay = model.previewDisplay(for: appID, from: (NSApp.keyWindow as? SettingsWindow)?.frame)
-        }
-        guard let display = overlay.targetDisplay else { return }
+        guard let display = targetDisplay() else { return }
+        overlay.targetDisplay = display
         let frame = layout.frame(on: display, minimum: minimum)
         overlay.show(frame: Display.convertWindowCoordinates(frame), accent: palette.actionColor,
-                     label: Self.label(frame.size, language: model.language),
+                     label: layout.previewLabel(in: model.language),
                      exitHint: tr("Esc to close"), visibleBounds: Display.convertWindowCoordinates(display.visible))
+    }
+
+    private func targetDisplay() -> Display? {
+        overlay.targetDisplay ?? model.previewDisplay(for: appID, from: (NSApp.keyWindow as? SettingsWindow)?.frame)
     }
 
     private func refreshPreviewTarget() {
         guard overlay.isVisible else { return }
         overlay.targetDisplay = nil
         showPreview()
-    }
-
-    private static func label(_ size: CGSize, language: AppLanguage) -> String {
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1)).locale(language.locale)
-        return language.format("Preview · %@ × %@ pt", format.format(Double(size.width)), format.format(Double(size.height)))
     }
 
     private func dimensions(_ unit: String, width: Binding<Double>, height: Binding<Double>, decimals: Int) -> some View {
@@ -130,6 +134,9 @@ struct LayoutEditor: View {
         }
         .textFieldStyle(.roundedBorder)
         .frame(maxWidth: 340)
+        .padding(6)
+        .background(overlay.isVisible ? palette.surface : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .background(PreviewInputRegion(overlay: overlay))
         .help(tr("Press Return to save the value."))
     }
 

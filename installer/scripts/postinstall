@@ -12,7 +12,7 @@ scripts_dir="$(cd "$(dirname "$0")" && pwd)"
 if [[ -f "$scripts_dir/clean-install" ]]; then
     set -- -n -a "$app" --args --clean-install
 else
-    set -- -n -a "$app"
+    set -- -n -a "$app" --args --updated-install
 fi
 if ! /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" /usr/bin/open "$@"; then
     printf '%s\n' 'Window Defaults was installed. Open it from Applications to start it.' >&2

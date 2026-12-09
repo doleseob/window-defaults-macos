@@ -25,6 +25,7 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DiagnosticLog.shared.record(.info, .app, "Started Window Defaults \(UpdateChecker.version).")
         SettingsTypeface.register()
         if CommandLine.arguments.contains("--clean-install") { model.setLaunchAtLogin(false) }
         installKeyboardCommands()
@@ -166,6 +167,8 @@ final class WindowDefaultsApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        DiagnosticLog.shared.record(.info, .app, "Quit Window Defaults.")
+        DiagnosticLog.shared.flushWrites()
         model.flushLayoutChanges()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     }

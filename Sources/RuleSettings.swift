@@ -6,6 +6,7 @@ struct RuleSettings: View {
     @ObservedObject var shortcut: PlacementShortcut
     @ObservedObject var updater: UpdateChecker
     private var palette: SettingsPalette { model.theme.palette }
+    @StateObject private var diagnostics = DiagnosticsPresentation()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,21 +32,16 @@ struct RuleSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()
         }
+        .sheet(isPresented: $diagnostics.shown) { DiagnosticsView(language: model.language) }
     }
 
     private var header: some View {
         HStack {
             Text("Window Defaults").font(SettingsTypeface.font(.english, size: 21, strong: true))
             Spacer()
-            Picker(tr("Settings Section"), selection: $model.settingsPage) {
-                Text(tr("Layouts")).tag(SettingsPage.layouts)
-                Text(tr("Settings Window")).tag(SettingsPage.settings)
-                Text(tr("General")).tag(SettingsPage.general)
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .tint(palette.control)
-            .frame(width: 360)
+            SettingsPageSwitch(page: $model.settingsPage, language: model.language,
+                               accent: palette.controlColor)
+                .frame(width: 360, height: 30)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
@@ -290,6 +286,8 @@ struct RuleSettings: View {
                 Text("Window Defaults \(UpdateChecker.version) · by.nerka").foregroundStyle(.secondary)
             }
             UpdateSettings(updater: updater, language: model.language, controlTint: palette.control)
+            Divider()
+            Button(tr("View Diagnostics…")) { diagnostics.shown = true }
         }
     }
 
@@ -323,8 +321,7 @@ struct RuleSettings: View {
                             if selected { Image(systemName: "checkmark").foregroundStyle(palette.action) }
                         }
                         .padding(7)
-                        .background(selected ? palette.selection : palette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? palette.action : palette.line) }
+                        .background(selected ? palette.selection : palette.sidebar, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -388,4 +385,8 @@ struct RuleSettings: View {
     private func subheading(_ text: String) -> Text { Text(text).font(SettingsTypeface.font(model.language, size: 14, strong: true)) }
     private func tr(_ key: String) -> String { model.language.text(key) }
     private enum RuleMode: Hashable { case inherited, custom, captured }
+}
+
+private final class DiagnosticsPresentation: ObservableObject {
+    @Published var shown = false
 }

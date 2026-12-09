@@ -105,7 +105,10 @@ final class PlacementShortcut: ObservableObject {
             shortcut.action?()
             return noErr
         }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        guard installed == noErr else { return }
+        guard installed == noErr else {
+            DiagnosticLog.shared.record(.error, .shortcuts, "Could not start the global shortcut handler (\(installed)).")
+            return
+        }
         _ = change(to: keys)
     }
 
@@ -135,6 +138,7 @@ final class PlacementShortcut: ObservableObject {
                                          GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &newRegistration)
         guard status == noErr, let newRegistration else {
             warning = "That shortcut is already in use or unavailable."
+            DiagnosticLog.shared.record(.warning, .shortcuts, "Could not register the global shortcut (\(status)).")
             return false
         }
 

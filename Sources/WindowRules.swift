@@ -205,6 +205,7 @@ final class WindowRules: ObservableObject {
             }
         } catch {
             loginMessage = error.localizedDescription
+            DiagnosticLog.shared.record(.warning, .login, "Could not change the login setting.")
         }
     }
 
@@ -386,6 +387,11 @@ final class WindowRules: ObservableObject {
         if permissionState != status {
             permissionState = status
             accessibilityLog.info("Running copy Accessibility status: \(String(describing: status), privacy: .public)")
+            switch status {
+            case .granted: DiagnosticLog.shared.record(.info, .accessibility, "Allowed")
+            case .unavailable: DiagnosticLog.shared.record(.warning, .accessibility, "Access Unconfirmed")
+            case .checking: break
+            }
         }
         guard trusted, enabled, !rules.isEmpty else {
             processes.removeAll()
@@ -469,7 +475,7 @@ final class WindowRules: ObservableObject {
         guard let current = AccessibleWindow.frame(of: window),
               let display = rule.placement.flatMap({ placement in displays.first { $0.id == placement.displayID } })
                 ?? Display.containing(current, in: displays) else {
-            if report { messages[rule.id] = "Could not read the window size or position." }
+            placementWarning("Could not read the window size or position.", id: rule.id, show: report)
             return false
         }
         let layout = rule.layout ?? defaultLayout
@@ -477,20 +483,26 @@ final class WindowRules: ObservableObject {
             ?? layout.requestedSize(on: display)
         let target = rule.placement?.frame(on: display) ?? layout.frame(on: display)
         guard let actual = AccessibleWindow.apply(target, to: window) else {
-            if report { messages[rule.id] = "Could not verify the window size or position." }
+            placementWarning("Could not verify the window size or position.", id: rule.id, show: report)
             return false
         }
         let matches = AccessibleWindow.matches(target, actual)
+        if !matches {
+            placementWarning("This window did not match the requested size or position.", id: rule.id, show: report)
+        }
         guard report else { return matches }
         measurements[rule.id] = WindowMeasurement(size: actual.size)
-        if !matches {
-            messages[rule.id] = "This window did not match the requested size or position."
-            return false
-        } else if requested.width > display.visible.width || requested.height > display.visible.height {
+        guard matches else { return false }
+        if requested.width > display.visible.width || requested.height > display.visible.height {
             messages[rule.id] = "Fit the window to the available screen area."
         } else {
             messages[rule.id] = "Applied the layout."
         }
         return true
+    }
+
+    private func placementWarning(_ message: String, id: String, show: Bool) {
+        if show { messages[id] = message }
+        DiagnosticLog.shared.record(.warning, .placement, message)
     }
 }

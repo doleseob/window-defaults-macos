@@ -101,11 +101,12 @@ final class UpdateChecker: ObservableObject {
                 let result = try await Task.detached(priority: .utility) { try Self.latestRelease() }.value
                 if let installer = try result.installer(newerThan: version) {
                     state = .available(result, installer)
+                    DiagnosticLog.shared.record(.info, .updates, "Version \(result.version) is available.")
                 } else {
                     state = .current
                 }
             } catch {
-                state = .failed((error as? UpdateError ?? .requestFailed).message)
+                reportFailure(error)
             }
         }
     }
@@ -130,10 +131,17 @@ final class UpdateChecker: ObservableObject {
                     throw UpdateError.cannotOpenInstaller
                 }
                 state = .installerOpened
+                DiagnosticLog.shared.record(.info, .updates, "Opened the installer for version \(release.version).")
             } catch {
-                state = .failed((error as? UpdateError ?? .requestFailed).message)
+                reportFailure(error)
             }
         }
+    }
+
+    private func reportFailure(_ error: Error) {
+        let message = (error as? UpdateError ?? .requestFailed).message
+        state = .failed(message)
+        DiagnosticLog.shared.record(.error, .updates, message)
     }
 
     nonisolated static func latestRelease() throws -> UpdateRelease {

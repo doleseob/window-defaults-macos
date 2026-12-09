@@ -77,42 +77,59 @@ enum PlacementTests {
         testWindowReadiness()
         testPermissionRecheck()
         testSettingsLayout()
-        try testPreviewDragging()
-        print("Placement, permission rechecks, settings-window defaults, direct preview dragging and release selection passed.")
+        try testStoredPreviewPosition()
+        try testDiagnostics()
+        print("Placement, permission rechecks, settings-window defaults, saved preview positions, bounded diagnostics and release selection passed.")
     }
 
-    private static func testPreviewDragging() throws {
-        let screen = CGRect(x: -1000, y: 0, width: 1000, height: 800)
-        let visible = CGRect(x: -1000, y: 25, width: 1000, height: 750)
-        let display = Display(id: "external", bounds: screen, visible: visible, scale: 2)
-        let start = CGRect(x: 120, y: 100, width: 400, height: 260)
-        let bounds = CGRect(x: 0, y: 0, width: 800, height: 600)
-        let minSize = CGSize(width: 160, height: 120)
-        let moved = PreviewHandle.move.frame(from: start, translation: CGSize(width: 900, height: -1000),
-                                              within: bounds, minimum: minSize)
-        precondition(moved == CGRect(x: 400, y: 0, width: 400, height: 260))
-        let expanded = PreviewHandle.topLeft.frame(from: start, translation: CGSize(width: -300, height: 400),
-                                                    within: bounds, minimum: minSize)
-        precondition(expanded == CGRect(x: 0, y: 100, width: 520, height: 500))
-        let compact = PreviewHandle.bottomRight.frame(from: start, translation: CGSize(width: -500, height: 500),
-                                                      within: bounds, minimum: minSize)
-        precondition(compact == CGRect(x: 120, y: 240, width: 160, height: 120))
-
-        var layout = WindowLayout.settingsDefault
-        let resized = CGRect(x: -820, y: 61, width: 420, height: 375)
-        layout.setFromPreview(resized, on: display, minimum: .zero, resized: true)
-        precondition(layout.frame(on: display) == resized)
-        precondition(layout.widthPercent == 42 && layout.heightPercent == 46.9)
-        let relocated = resized.offsetBy(dx: -100, dy: 80)
-        layout.setFromPreview(relocated, on: display, minimum: .zero, resized: false)
-        precondition(layout.frame(on: display) == relocated)
+    private static func testStoredPreviewPosition() throws {
+        let display = Display(id: "external",
+                              bounds: CGRect(x: -1000, y: 0, width: 1000, height: 800),
+                              visible: CGRect(x: -1000, y: 25, width: 1000, height: 750), scale: 2)
+        let saved = Data("""
+        {"sizeMode":"points","anchor":"center","customAlignment":[0.25,0.75],"widthInPoints":400,"heightInPoints":250}
+        """.utf8)
+        var layout = try JSONDecoder().decode(WindowLayout.self, from: saved)
+        precondition(layout.frame(on: display) == CGRect(x: -850, y: 400, width: 400, height: 250))
         let encoded = try JSONEncoder().encode(layout)
         let decoded = try JSONDecoder().decode(WindowLayout.self, from: encoded)
-        precondition(decoded.frame(on: display) == relocated)
+        precondition(decoded.frame(on: display) == layout.frame(on: display))
         layout.anchor = .topRight
         precondition(layout.customAlignment == nil)
         precondition(layout.frame(on: display).maxX == display.visible.maxX)
         precondition(layout.frame(on: display).minY == display.visible.minY)
+    }
+
+    private static func testDiagnostics() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("windowdefaults-log-test-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("events.json")
+        let log = DiagnosticLog(file: path)
+        let now = Date()
+        log.record(.warning, .accessibility, "Access Unconfirmed", at: now)
+        log.record(.warning, .accessibility, "Access Unconfirmed", at: now.addingTimeInterval(10))
+        precondition(log.entries.count == 1)
+        log.record(.warning, .accessibility, "Access Unconfirmed", at: now.addingTimeInterval(31))
+        precondition(log.entries.count == 2)
+        for index in 0..<200 {
+            log.record(.info, .app, "\(index)" + String(repeating: "🟣", count: 155), at: now)
+        }
+        log.flushWrites()
+        let size = try Data(contentsOf: path).count
+        precondition(log.entries.count <= DiagnosticLog.entryLimit && size <= DiagnosticLog.byteLimit)
+        precondition(log.entries.first?.message.hasPrefix("0") == false)
+        let reopened = DiagnosticLog(file: path)
+        precondition(reopened.entries.count == log.entries.count)
+        precondition(reopened.entries.last?.message.hasPrefix("199") == true)
+
+        let actual = dir.appendingPathComponent("WindowDefaults-actual.ips")
+        let similar = dir.appendingPathComponent("WindowDefaults-fixture.ips")
+        try Data(#"{"bundleID":"local.windowdefaults.app"}"#.utf8).write(to: actual)
+        try Data(#"{"bundleID":"local.windowdefaults.fixture"}"#.utf8).write(to: similar)
+        try Data().write(to: dir.appendingPathComponent("UnrelatedApp-actual.ips"))
+        let reports = CrashReport.recent(executable: "WindowDefaults", bundleID: "local.windowdefaults.app", in: [dir])
+        precondition(reports.count == 1 && reports.first?.url.lastPathComponent == actual.lastPathComponent)
     }
 
     private static func testPermissionRecheck() {

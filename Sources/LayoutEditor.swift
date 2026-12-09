@@ -20,16 +20,6 @@ struct LayoutEditor: View {
             Text(tr("Enter Dimensions")).font(SettingsTypeface.font(model.language, size: 13, strong: true))
             if layout.sizeMode == .proportional {
                 dimensions("%", width: $layout.widthPercent, height: $layout.heightPercent, decimals: 1)
-                if overlay.isVisible {
-                    Text(tr("Adjust with Sliders")).font(SettingsTypeface.font(model.language, size: 13, strong: true))
-                    HStack(spacing: 16) {
-                        Slider(value: $layout.widthPercent, in: 1...100, step: 0.1) { Text(tr("Width")) }
-                            .help(tr("Drag to adjust width."))
-                        Slider(value: $layout.heightPercent, in: 1...100, step: 0.1) { Text(tr("Height")) }
-                            .help(tr("Drag to adjust height."))
-                    }
-                    .frame(maxWidth: 470)
-                }
             } else {
                 dimensions("pt", width: $layout.pointWidth, height: $layout.pointHeight, decimals: 2)
             }
@@ -75,17 +65,10 @@ struct LayoutEditor: View {
                         .padding(.horizontal, 5).padding(.vertical, 3)
                         .background(palette.sidebar, in: RoundedRectangle(cornerRadius: 4))
                         .help(tr("Press Esc to close the preview."))
-                    Toggle(tr("Edit on Display"), isOn: Binding(
-                        get: { overlay.isEditing }, set: { setEditing($0) }
-                    ))
                 }
             }
             if overlay.isVisible {
-                Text(tr(overlay.isEditing
-                        ? "Drag the top handle to move and a corner to resize. Release to update the fields."
-                        : layout.sizeMode == .proportional
-                            ? "Drag the sliders or enter a number and press Return. Press Esc to close."
-                            : "Enter a number and press Return. Press Esc to close."))
+                Text(tr("Enter a number and press Return. Press Esc to close."))
                     .foregroundStyle(.secondary)
             }
         }
@@ -123,32 +106,14 @@ struct LayoutEditor: View {
         guard let display = overlay.targetDisplay else { return }
         let frame = layout.frame(on: display, minimum: minimum)
         overlay.show(frame: Display.convertWindowCoordinates(frame), accent: palette.actionColor,
-                     label: Self.label(frame.size, language: model.language))
+                     label: Self.label(frame.size, language: model.language),
+                     exitHint: tr("Esc to close"), visibleBounds: Display.convertWindowCoordinates(display.visible))
     }
 
     private func refreshPreviewTarget() {
         guard overlay.isVisible else { return }
-        if overlay.isEditing { overlay.stopEditing() }
         overlay.targetDisplay = nil
         showPreview()
-    }
-
-    private func setEditing(_ enabled: Bool) {
-        guard enabled, let display = overlay.targetDisplay else {
-            overlay.stopEditing()
-            return
-        }
-        let language = model.language
-        let layoutBinding = $layout
-        let minSize = minimum
-        overlay.startEditing(bounds: Display.convertWindowCoordinates(display.visible), minimum: minSize,
-                             move: tr("Move Preview"), resize: tr("Resize Preview"),
-                             labels: { Self.label($0, language: language) }) { frame, resized in
-            var updated = layoutBinding.wrappedValue
-            updated.setFromPreview(Display.convertWindowCoordinates(frame), on: display,
-                                   minimum: minSize, resized: resized)
-            layoutBinding.wrappedValue = updated
-        }
     }
 
     private static func label(_ size: CGSize, language: AppLanguage) -> String {

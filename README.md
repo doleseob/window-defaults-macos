@@ -12,14 +12,14 @@ Window Defaults는 지정한 macOS 앱의 새 일반 창을 원하는 위치와 
 
 내 Mac에 맞는 파일을 선택하세요.
 
-- [처음 설치 · WindowDefaults-0.8.0-Clean.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.0/WindowDefaults-0.8.0-Clean.pkg)
-- [기존 설치 업데이트 · WindowDefaults-0.8.0.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.0/WindowDefaults-0.8.0.pkg)
-- [0.8.0 릴리스와 SHA-256 파일](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.0)
+- [처음 설치 · WindowDefaults-0.8.1-Clean.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.1/WindowDefaults-0.8.1-Clean.pkg)
+- [기존 설치 업데이트 · WindowDefaults-0.8.1.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.1/WindowDefaults-0.8.1.pkg)
+- [0.8.1 릴리스와 SHA-256 파일](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.1)
 
 기존 설치에 `-Clean.pkg`를 사용하면 Window Defaults의 손쉬운 사용 권한이 초기화됩니다.
 
 1. 다운로드한 `.pkg`를 열고 설치를 완료합니다. 필요하면 macOS 관리자 승인을 진행하세요. 설치 후 앱이 자동으로 열립니다. 자동으로 열리지 않으면 **응용 프로그램**에서 **Window Defaults**를 실행하세요.
-2. macOS가 개발자를 확인할 수 없다는 경고를 표시할 수 있습니다. 0.8.0 설치 파일은 Apple 공증을 받지 않았습니다. 이 저장소의 릴리스에서 받은 파일인지 확인한 뒤 Apple의 안내를 따르세요. [Apple의 macOS 보안 경고 안내](https://support.apple.com/en-us/102445)
+2. macOS가 개발자를 확인할 수 없다는 경고를 표시할 수 있습니다. 0.8.1 설치 파일은 Apple 공증을 받지 않았습니다. 이 저장소의 릴리스에서 받은 파일인지 확인한 뒤 Apple의 안내를 따르세요. [Apple의 macOS 보안 경고 안내](https://support.apple.com/en-us/102445)
 3. 메뉴 막대의 창 아이콘에서 **설정**을 엽니다. **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 **Window Defaults**를 허용합니다. 이 권한으로 앱이 지정한 창을 이동하고 크기를 조절합니다.
 4. **앱 추가**에서 Safari 같은 앱을 고르고 크기와 위치를 지정하세요. 해당 앱에서 새 창을 열어 확인하세요.
 
@@ -39,7 +39,7 @@ Window Defaults는 지정한 macOS 앱의 새 일반 창을 원하는 위치와 
 
 ## 업데이트
 
-업데이트할 때는 GitHub 릴리스에서 일반 `.pkg`를 받아 설치하세요. 일반 설치 파일은 Window Defaults의 손쉬운 사용 권한을 초기화하지 않습니다. 0.8.0의 앱 내 업데이트 확인은 GitHub CLI를 사용합니다. 릴리스 페이지에서 직접 다운로드하는 경우에는 브라우저만 있으면 됩니다. [0.8.0 릴리스와 SHA-256 파일](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.0)
+업데이트할 때는 GitHub 릴리스에서 일반 `.pkg`를 받아 설치하세요. 일반 설치 파일은 Window Defaults의 손쉬운 사용 권한을 초기화하지 않습니다. 0.8.1의 앱 내 업데이트 확인은 GitHub CLI를 사용합니다. 릴리스 페이지에서 직접 다운로드하는 경우에는 브라우저만 있으면 됩니다. [0.8.1 릴리스와 SHA-256 파일](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.1)
 
 ## 설정 창, 미리보기 및 테마
 

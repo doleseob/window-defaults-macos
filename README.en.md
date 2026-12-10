@@ -12,14 +12,14 @@ For example, open every new Safari window in the center at 80% of the display wi
 
 Choose the package for your Mac.
 
-- [First-time install · WindowDefaults-0.8.0-Clean.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.0/WindowDefaults-0.8.0-Clean.pkg)
-- [Update an existing installation · WindowDefaults-0.8.0.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.0/WindowDefaults-0.8.0.pkg)
-- [0.8.0 release and SHA-256 files](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.0)
+- [First-time install · WindowDefaults-0.8.1-Clean.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.1/WindowDefaults-0.8.1-Clean.pkg)
+- [Update an existing installation · WindowDefaults-0.8.1.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.1/WindowDefaults-0.8.1.pkg)
+- [0.8.1 release and SHA-256 files](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.1)
 
 Running `-Clean.pkg` over an existing installation resets Accessibility approval for Window Defaults.
 
 1. Open the downloaded `.pkg` and follow macOS Installer. Approve with an administrator account if prompted. The app opens after installation. If it does not open automatically, find **Window Defaults** in **Applications**.
-2. macOS may warn that it cannot verify the developer. The 0.8.0 installer is distributed without Apple notarization. Confirm you downloaded it from this repository’s release page and follow Apple’s guidance. [Apple’s guidance on macOS security alerts](https://support.apple.com/en-us/102445)
+2. macOS may warn that it cannot verify the developer. The 0.8.1 installer is distributed without Apple notarization. Confirm you downloaded it from this repository’s release page and follow Apple’s guidance. [Apple’s guidance on macOS security alerts](https://support.apple.com/en-us/102445)
 3. Open **Settings** from the window icon in the menu bar. Go to **System Settings → Privacy & Security → Accessibility** and allow **Window Defaults**. This permission lets the app position and resize windows.
 4. Select an app such as Safari with **Add App**, then choose a size and position. Open a new window in that app to try your layout.
 
@@ -35,7 +35,7 @@ Press **Control–Option–Command–R** to apply the layout to the active windo
 
 ## Updates
 
-Download the standard `.pkg` from GitHub Releases and run it to update. The standard package keeps the existing Accessibility approval for Window Defaults. The in-app update checker in 0.8.0 uses GitHub CLI. Direct downloads from the release page work in a browser. [0.8.0 release and SHA-256 files](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.0)
+Download the standard `.pkg` from GitHub Releases and run it to update. The standard package keeps the existing Accessibility approval for Window Defaults. The in-app update checker in 0.8.1 uses GitHub CLI. Direct downloads from the release page work in a browser. [0.8.1 release and SHA-256 files](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.1)
 
 ## Settings window, display previews, and themes
 

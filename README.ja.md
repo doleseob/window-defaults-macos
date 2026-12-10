@@ -12,14 +12,14 @@
 
 用途に合ったインストーラを選んでください。
 
-- [初回インストール · WindowDefaults-0.8.0-Clean.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.0/WindowDefaults-0.8.0-Clean.pkg)
-- [インストール済みのアプリを更新 · WindowDefaults-0.8.0.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.0/WindowDefaults-0.8.0.pkg)
-- [0.8.0 のリリースと SHA-256 ファイル](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.0)
+- [初回インストール · WindowDefaults-0.8.1-Clean.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.1/WindowDefaults-0.8.1-Clean.pkg)
+- [インストール済みのアプリを更新 · WindowDefaults-0.8.1.pkg](https://github.com/doleseob/window-defaults-macos/releases/download/v0.8.1/WindowDefaults-0.8.1.pkg)
+- [0.8.1 のリリースと SHA-256 ファイル](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.1)
 
 インストール済みのアプリに `-Clean.pkg` を使うと、Window Defaults のアクセシビリティ承認がリセットされます。
 
 1. ダウンロードした `.pkg` を開き、インストーラの案内に従います。管理者の承認を求められたら承認してください。完了するとアプリが起動します。自動で開かない場合は、**アプリケーション**から **Window Defaults** を開きます。
-2. macOS が開発元を確認できないという警告を表示する場合があります。0.8.0 のインストーラは Apple の公証を受けていません。このリポジトリのリリースページから取得したことを確認し、Apple の案内に従ってください。 [macOS のセキュリティ警告に関する Apple の案内](https://support.apple.com/en-us/102445)
+2. macOS が開発元を確認できないという警告を表示する場合があります。0.8.1 のインストーラは Apple の公証を受けていません。このリポジトリのリリースページから取得したことを確認し、Apple の案内に従ってください。 [macOS のセキュリティ警告に関する Apple の案内](https://support.apple.com/en-us/102445)
 3. メニューバーのウインドウアイコンから**設定**を開きます。**システム設定 → プライバシーとセキュリティ → アクセシビリティ**で **Window Defaults** を許可します。この権限でアプリがウインドウの位置とサイズを変更できます。
 4. **アプリを追加**で Safari などを選び、サイズと位置を指定します。そのアプリで新しいウインドウを開いて配置を確認してください。
 
@@ -35,7 +35,7 @@
 
 ## アップデート
 
-更新する場合は、GitHub Releases から通常の `.pkg` をダウンロードして実行します。通常のインストーラは既存のアクセシビリティ承認を維持します。 0.8.0 のアプリ内更新チェックには GitHub CLI を使用します。リリースページからはブラウザで直接ダウンロードできます。 [0.8.0 のリリースと SHA-256 ファイル](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.0)
+更新する場合は、GitHub Releases から通常の `.pkg` をダウンロードして実行します。通常のインストーラは既存のアクセシビリティ承認を維持します。 0.8.1 のアプリ内更新チェックには GitHub CLI を使用します。リリースページからはブラウザで直接ダウンロードできます。 [0.8.1 のリリースと SHA-256 ファイル](https://github.com/doleseob/window-defaults-macos/releases/tag/v0.8.1)
 
 ## 設定ウインドウ、プレビュー、テーマ
 

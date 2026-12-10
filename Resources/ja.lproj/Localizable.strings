@@ -169,3 +169,4 @@
 "You’re up to date." = "最新版を使用しています。";
 "macOS Default" = "macOS のデフォルト";
 "macOS could not confirm Accessibility access for this running copy." = "macOS が現在実行中のアプリのアクセシビリティ権限を確認できませんでした。";
+"The credit in General settings now reads “by.Nerka with ChatGPT”." = "一般設定のクレジット表記を「by.Nerka with ChatGPT」に変更しました。";

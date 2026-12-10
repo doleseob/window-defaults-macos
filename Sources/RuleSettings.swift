@@ -300,7 +300,7 @@ struct RuleSettings: View {
                 }
                 .fixedSize()
                 Spacer()
-                Text("Window Defaults \(UpdateChecker.version) · by.nerka").foregroundStyle(.secondary)
+                Text("Window Defaults \(UpdateChecker.version) · by.Nerka with ChatGPT").foregroundStyle(.secondary)
             }
             UpdateSettings(updater: updater, language: model.language, controlTint: palette.control)
             Divider()

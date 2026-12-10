@@ -1,5 +1,7 @@
 # ウインドウ配置 · Window Defaults
 
+**by.Nerka with ChatGPT**
+
 [한국어](README.md) · [English](README.en.md)
 
 ウインドウ配置は、指定した macOS アプリの新しい通常ウインドウを、設定した位置とサイズに配置するメニューバーアプリです。配置はウインドウが開いたときに一度だけ行われ、その後は自由に移動やサイズ変更ができます。macOS 13 以降、Apple シリコンおよび Intel 搭載 Mac に対応します。

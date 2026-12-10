@@ -1,5 +1,7 @@
 # Window Defaults
 
+**by.Nerka with ChatGPT**
+
 [English](README.en.md) · [日本語](README.ja.md) · [배포 계획](RELEASING.md)
 
 Window Defaults는 지정한 macOS 앱의 새 일반 창을 원하는 위치와 크기로 배치하는 메뉴 막대 유틸리티입니다. 새 창에 한 번 적용되며, 이후에는 평소처럼 움직이거나 크기를 바꿀 수 있습니다. macOS 13 이상에서 Apple Silicon과 Intel을 지원합니다.

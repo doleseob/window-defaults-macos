@@ -1,5 +1,7 @@
 # Window Defaults for macOS
 
+**by.Nerka with ChatGPT**
+
 [한국어](README.md) · [日本語](README.ja.md)
 
 Window Defaults is a menu bar utility that gives selected apps a default window size and position. It places new standard windows once and leaves them free to move and resize afterward. Requires macOS 13 or later and supports Apple silicon and Intel Macs.
